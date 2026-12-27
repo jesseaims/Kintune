@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Gli stessi nomi di Theme.xaml, con i valori adatti alla barra blu. -->
+    <SolidColorBrush x:Key="SideSurface" Color="#2A3956"/>
+    <SolidColorBrush x:Key="RaisedSurface" Color="#3B4D71"/>
+    <SolidColorBrush x:Key="HoverSurface" Color="#334466"/>
+    <SolidColorBrush x:Key="Highlight" Color="#465A83"/>
+    <SolidColorBrush x:Key="Divider" Color="#435680"/>
+    <SolidColorBrush x:Key="Ink" Color="#EFE5DA"/>
+    <SolidColorBrush x:Key="Muted" Color="#BECAE1"/>
+    <SolidColorBrush x:Key="DisabledInk" Color="#8F9DBA"/>
+    <SolidColorBrush x:Key="ErrorInk" Color="#F5B3A3"/>
+    <SolidColorBrush x:Key="FieldOutline" Color="#8E9FC4"/>
+    <SolidColorBrush x:Key="Selected" Color="#A9BEE6"/>
+    <SolidColorBrush x:Key="OnSelected" Color="#1E2A42"/>
+</ResourceDictionary>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Kintune</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>Kintune</Product>
+    <AssemblyTitle>Kintune</AssemblyTitle>
+    <SatelliteResourceLanguages>it</SatelliteResourceLanguages>
+    <ApplicationIcon>Assets/kintune.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/*.png" />
+  </ItemGroup>
+</Project>

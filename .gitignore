@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+*.exe
+# Materiale di lavoro locale
+versione-web/
+.impeccable/
+.claude/
+PRODUCT.md
+DESIGN.md
+logo.jpg
