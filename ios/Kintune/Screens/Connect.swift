@@ -116,7 +116,7 @@ private struct ScanSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if DataScannerViewController.isAvailable {
+                if hasAsked && DataScannerViewController.isAvailable {
                     Scanner { text in
                         guard let id = AppModel.clientId(in: text) else { return }
                         onFound(id)
@@ -133,11 +133,10 @@ private struct ScanSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("Chiudi", "Close").text, systemImage: "xmark") { dismiss() } } }
         }
         // La prima volta iOS chiede il permesso.
-        .task { if await AVCaptureDevice.requestAccess(for: .video) { refresh += 1 } }
-        .id(refresh)
+        .task { hasAsked = await AVCaptureDevice.requestAccess(for: .video) }
     }
 
-    @State private var refresh = 0
+    @State private var hasAsked = false
 }
 
 private struct Scanner: UIViewControllerRepresentable {
