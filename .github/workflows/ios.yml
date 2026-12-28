@@ -40,8 +40,17 @@ jobs:
           phone=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
           test "$phone" != null && mkdir -p build
           xcrun simctl bootstatus "$phone" -b > /dev/null
-          xcodebuild test -project Kintune.xcodeproj -scheme Kintune -destination "id=$phone" -resultBundlePath build/result.xcresult \
-            -parallel-testing-enabled NO -collect-test-diagnostics never ${{ matrix.only }} CODE_SIGN_IDENTITY=- 2>&1 | tee build/test.log | grep -E "error:|warning: .*Kintune|✘|✔|Test Case|\*\* " || true
+          run() {
+            rm -rf build/result.xcresult
+            xcodebuild "$1" -project Kintune.xcodeproj -scheme Kintune -destination "id=$phone" -derivedDataPath build/data -resultBundlePath build/result.xcresult \
+              -parallel-testing-enabled NO -collect-test-diagnostics never ${{ matrix.only }} CODE_SIGN_IDENTITY=- 2>&1 | tee build/test.log | grep -E "error:|warning: .*Kintune|✘|✔|Test Case|\*\* " || true
+          }
+          run test
+          # Sui Mac di GitHub il simulatore a volte non è pronto in tempo: si ripete solo in quel caso.
+          for again in 1 2; do
+            grep -qE "failed to initialize for UI testing|Early unexpected exit" build/test.log || break
+            run test-without-building
+          done
           grep -q "\*\* TEST SUCCEEDED \*\*" build/test.log
       - name: Collect screenshots
         if: always()
