@@ -38,7 +38,7 @@ struct ParityTests {
         }
     }
 
-    final class Fixed: Chance {
+    nonisolated final class Fixed: Chance {
         var state: Int
         init(_ seed: Int) { state = seed }
         override func next() -> Int {
