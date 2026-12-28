@@ -35,11 +35,18 @@ public partial class MainWindow : Window
     private CancellationTokenSource? connecting;
     private Action? undo;
     private bool busy;
+    private bool checking;
+    private DateTimeOffset updatesAfter;
 
     public MainWindow() : this(new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
     {
         // Chi apre Kintune per la prima volta parte dalla guida.
         if (session is null && clientId is null && LocalStore.Read(LocalStore.Choices) is null) GuideTab.IsChecked = true;
+        Loaded += (_, _) =>
+        {
+            if (App.JustUpdated) Tell(T($"Kintune è stato aggiornato alla versione {UpdateClient.Installed}.", $"Kintune has been updated to version {UpdateClient.Installed}."));
+            _ = CheckUpdatesAsync(UpdateClient.Default(), asked: false);
+        };
     }
 
     internal MainWindow(HttpClient http, SpotifySession? session = null)
@@ -61,8 +68,8 @@ public partial class MainWindow : Window
         };
         SizeChanged += (_, e) =>
         {
-            Score.Height = e.NewSize.Height < 680 ? 52 : 92;
-            ShufflePage.FitScore(Score.Height);
+            Score.Staves = e.NewSize.Height < 680 ? 52 : 92;
+            ShufflePage.FitScore(Score.Staves);
             // Il personaggio cresce con la finestra senza coprire testo e partitura.
             double room = Math.Clamp(e.NewSize.Height - 400, 180, 420);
             Mascot.Height = room;
@@ -125,7 +132,8 @@ public partial class MainWindow : Window
         {
             HistoryCount = TrackCount.Text, HistoryName = PlaylistName.Text, Period = Period.SelectedIndex, Source = PlaylistSource.SelectedIndex,
             HistoryFiles = historyFiles, LibraryFile = libraryFile, GenresFile = genresFile,
-            Language = Lang.Current.English ? "en" : "it", ShuffleOpen = ShuffleTab.IsChecked == true, History = Draft()
+            Language = Lang.Current.English ? "en" : "it", ShuffleOpen = ShuffleTab.IsChecked == true, History = Draft(),
+            CheckUpdates = ChecksUpdates, UpdatesAfter = updatesAfter
         }).Write());
     }
 
@@ -165,6 +173,7 @@ public partial class MainWindow : Window
         if (choices.HistoryFiles.Length > 0 && choices.HistoryFiles.All(File.Exists)) historyFiles = choices.HistoryFiles;
         if (File.Exists(choices.LibraryFile)) libraryFile = choices.LibraryFile;
         if (File.Exists(choices.GenresFile)) genresFile = choices.GenresFile;
+        (ChecksUpdates, updatesAfter) = (choices.CheckUpdates, choices.UpdatesAfter);
         ShowFiles();
         InvalidatePreview();
         if (choices.History is { } draft) Resume(draft);
@@ -233,6 +242,74 @@ public partial class MainWindow : Window
         // Un'altra finestra può aver già salvato un collegamento più recente: quello resta.
         if (session is not null && RestoreSession()?.RefreshToken == session.RefreshToken) TryStore(LocalStore.Session, "");
         session = null;
+    }
+
+    /// <summary>Cercare aggiornamenti all'avvio. Si spegne dalla guida.</summary>
+    internal bool ChecksUpdates { get; set; } = true;
+
+    /// <summary>
+    /// Cerca una nuova versione e la propone. All'avvio lo fa senza disturbare se non riesce o se non c'è nulla di nuovo;
+    /// con <paramref name="asked"/> l'ha chiesto l'utente, che riceve sempre una risposta.
+    /// </summary>
+    internal async Task CheckUpdatesAsync(UpdateClient client, bool asked)
+    {
+        using var _ = client;
+        if (checking || !asked && (!ChecksUpdates || DateTimeOffset.Now < updatesAfter && updatesAfter < DateTimeOffset.Now.AddDays(1))) return;
+        checking = true;
+        try
+        {
+            if (asked) Tell(T("Cerco aggiornamenti…", "Checking for updates…"));
+            Update? update;
+            try { update = await Task.Run(() => client.CheckAsync(lifetime.Token)); }
+            catch (UpdateException error)
+            {
+                if (asked) Tell(error.Reason, isError: true);
+                return;
+            }
+            if (update is null)
+            {
+                if (asked) Tell(T($"Kintune è aggiornato: la {UpdateClient.Installed} è l’ultima versione.", $"Kintune is up to date: {UpdateClient.Installed} is the latest version."));
+                return;
+            }
+            // Mai sopra un'altra finestra di dialogo o durante una generazione.
+            while (busy || System.Windows.Interop.ComponentDispatcher.IsThreadModal) await Task.Delay(400, lifetime.Token);
+            Propose(client, update, Environment.ProcessPath!);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { checking = false; }
+    }
+
+    private void Propose(UpdateClient client, Update update, string exe)
+    {
+        var offer = new UpdateWindow(this, client, update, exe);
+        if (offer.ShowDialog() != true)
+        {
+            updatesAfter = DateTimeOffset.Now.AddDays(1);
+            RememberChoices();
+            Tell(T("Aggiornamento rimandato. Puoi farlo quando vuoi dalla Guida, in Aggiornamenti.", "Update postponed. You can do it any time from the Guide, under Updates."));
+            return;
+        }
+        // Prima dello scambio: dopo, l'exe aperto non è più al suo posto e .NET non può caricare le parti non ancora usate, come la cifratura.
+        RememberChoices();
+        bool swapped = false;
+        try
+        {
+            UpdateFiles.Swap(exe);
+            swapped = true;
+            // La nuova versione aspetta che questa si chiuda, dopo aver salvato scelte e anteprima.
+            App.Launch(exe);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            try { if (swapped) UpdateFiles.Undo(exe); }
+            catch (Exception second) when (second is IOException or UnauthorizedAccessException) { error = second; }
+            UpdateFiles.Delete(UpdateFiles.New(exe));
+            var failure = new UpdateWindow(this, client, update, exe);
+            failure.Fail(UpdateWindow.Reason(error));
+            failure.ShowDialog();
+            return;
+        }
+        Close();
     }
 
     private void ShowSection(object sender, RoutedEventArgs e)

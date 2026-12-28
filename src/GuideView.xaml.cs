@@ -15,6 +15,7 @@ public partial class GuideView : UserControl
 
     private readonly List<StackPanel> pages = [];
     private readonly List<Button> connects = [];
+    private CheckBox? checks;
     private MainWindow host = null!;
 
     public GuideView() => InitializeComponent();
@@ -31,6 +32,7 @@ public partial class GuideView : UserControl
 
     internal void Refresh()
     {
+        if (checks is not null) checks.IsChecked = host.ChecksUpdates;
         foreach (var connect in connects)
         {
             connect.IsEnabled = !host.IsBusy && !host.IsConnected;
@@ -130,11 +132,22 @@ public partial class GuideView : UserControl
         Topic(help, T("I file della cronologia non vengono letti", "The history files can’t be read"),
             T("Usa lo ZIP così come arriva da Spotify, senza rinominare i file al suo interno.", "Use the ZIP exactly as Spotify sent it, without renaming the files inside."));
 
+        var updates = Chapter(T("Aggiornamenti", "Updates"), T("Quando esce una nuova versione, Kintune te la propone all’avvio.", "When a new version comes out, Kintune offers it to you at startup."));
+        Topic(updates, T("Come funziona", "How it works"), T("Aggiorna ora scarica la nuova versione, la mette al posto di questa e riapre Kintune. Collegamento, scelte e anteprima restano. Con Più tardi te lo richiede dopo un giorno.",
+            "Update now downloads the new version, puts it in place of this one and reopens Kintune. Your connection, choices and preview stay. With Later, it asks again after a day."));
+        Topic(updates, T("È sicuro", "It’s safe"), T("Ogni versione è firmata da chi sviluppa Kintune. Se la firma non corrisponde non viene installato nulla. Senza il tuo consenso non cambia niente.",
+            "Every version is signed by Kintune’s developer. If the signature doesn’t match, nothing is installed. Nothing changes without your consent."));
+        checks = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = true, MinWidth = 330 };
+        checks.Show(T("Cerca aggiornamenti all’avvio", "Check for updates at startup"));
+        checks.Click += (_, _) => host.ChecksUpdates = checks.IsChecked == true;
+        Row(updates, checks);
+        Row(updates, Link(T("Cerca ora", "Check now"), () => _ = host.CheckUpdatesAsync(UpdateClient.Default(), asked: true)));
+
         var data = Chapter(T("I tuoi dati", "Your data"), T("Kintune non ha un suo server e non raccoglie statistiche.", "Kintune has no server of its own and collects no statistics."));
         Topic(data, T("Restano sul PC", "What stays on your PC"), T("I file della cronologia vengono letti sul tuo dispositivo. Client ID, collegamento, scelte, anteprima ed elenco dei brani nelle tue playlist sono cifrati per il tuo utente Windows.",
             "Your history files are read on your device. The Client ID, connection, choices, preview and the list of songs in your playlists are encrypted for your Windows user."));
-        Topic(data, T("Vengono inviati", "What is sent"), T("A Spotify: le ricerche, il nome della playlist e i brani da salvare. A Deezer, e a Last.fm se lo attivi: titolo e artista dei brani scelti.",
-            "To Spotify: your searches, the playlist name and the tracks to save. To Deezer, and to Last.fm if you turn it on: the title and artist of the songs you pick."));
+        Topic(data, T("Vengono inviati", "What is sent"), T("A Spotify: le ricerche, il nome della playlist e i brani da salvare. A Deezer, e a Last.fm se lo attivi: titolo e artista dei brani scelti. A GitHub Kintune chiede solo qual è l’ultima versione.",
+            "To Spotify: your searches, the playlist name and the tracks to save. To Deezer, and to Last.fm if you turn it on: the title and artist of the songs you pick. Kintune only asks GitHub which version is the latest."));
         Topic(data, T("Scollegare Spotify", "Disconnecting Spotify"), T("Premi Spotify collegato in alto e scegli Scollega Spotify. Puoi anche rimuovere l’accesso dalla pagina App del tuo account Spotify.",
             "Press Spotify connected at the top and choose Disconnect Spotify. You can also remove access from the Apps page of your Spotify account."));
     }

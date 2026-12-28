@@ -46,6 +46,9 @@ internal sealed record SavedChoices
     public string? GenresFile { get; init; }
     public string? Language { get; init; }
     public bool ShuffleOpen { get; init; }
+    public bool CheckUpdates { get; init; } = true;
+    /// <summary>Chi sceglie Più tardi non riceve altre proposte fino a questo momento.</summary>
+    public DateTimeOffset UpdatesAfter { get; init; }
     public ShuffleDraft? Shuffle { get; init; }
     public HistoryDraft? History { get; init; }
 

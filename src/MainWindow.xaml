@@ -119,8 +119,8 @@
                         <TextBlock x:Name="SavedText" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,1" Typography.NumeralAlignment="Tabular"/>
                     </StackPanel>
                     <TextBlock x:Name="PreviewNote" Style="{StaticResource Support}" Typography.NumeralAlignment="Tabular" Margin="0,2,0,0" Visibility="Collapsed"/>
-                    <local:ScoreStrip x:Name="Score" Height="92" Margin="0,18,0,0" Visibility="Collapsed"
-                                      Staff="{DynamicResource Divider}" Marker="{DynamicResource RaisedSurface}"/>
+                    <local:ScoreStrip x:Name="Score" Staves="92" Margin="0,18,0,0" Visibility="Collapsed"
+                                      Staff="{DynamicResource Divider}" Marker="{DynamicResource RaisedSurface}" Handle="{DynamicResource FieldOutline}"/>
                 </StackPanel>
                 <WrapPanel x:Name="Actions" DockPanel.Dock="Bottom" Margin="0,14,0,6" Visibility="Collapsed">
                     <Button x:Name="SaveButton" Content="{local:Tr 'Salva su Spotify', 'Save to Spotify'}" Style="{StaticResource Primary}" IsEnabled="False" Click="SaveSpotify" Margin="0,0,8,6"/>

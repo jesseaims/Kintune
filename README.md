@@ -34,7 +34,7 @@ Si fa una volta sola, in pochi minuti. Gli stessi passi sono nella guida dell'ap
 2. Scegli quanti brani vuoi, da 1 a 1.000: con la barra, con − e +, o scrivendo il numero. Puoi includere le canzoni di partenza ed escludere quelle che conosci già: i Mi piace, i brani delle tue playlist e, con il file della cronologia estesa, quelli già ascoltati.
 3. Premi **Genera playlist**. Kintune cerca artisti e brani affini su Deezer, poi li ritrova nel catalogo Spotify.
 
-Accanto a ogni brano c'è scritto perché è stato scelto, e il colore dell'artista da cui nasce. La freccia lo sostituisce con un altro affine, la × lo toglie, **Ripristina** torna indietro. Se hai già una chiave API di Last.fm puoi aggiungerla per avere più suggerimenti; senza, funziona lo stesso.
+Accanto a ogni brano c'è scritto perché è stato scelto, e il colore dell'artista da cui nasce. La freccia lo sostituisce con un altro affine, la × lo toglie, **Ripristina** torna indietro. In alto lo spartito mostra la playlist: ogni nota è un brano, e cliccandola lo raggiungi nell'elenco. Se le note sono tante si scorre con la rotella o dalla miniatura sotto. Se hai già una chiave API di Last.fm puoi aggiungerla per avere più suggerimenti; senza, funziona lo stesso.
 
 ## Dalla cronologia
 
@@ -47,10 +47,11 @@ Kintune non ha un server suo e non raccoglie statistiche.
 - **Sul PC.** Client ID, collegamento a Spotify, scelte, anteprima ed elenco dei brani nelle tue playlist restano in `%LOCALAPPDATA%\Kintune`, cifrati per il tuo utente Windows. I file della cronologia vengono letti sul PC.
 - **A Spotify** vanno le ricerche, il nome della playlist e i brani da salvare.
 - **A Deezer**, e a Last.fm se lo attivi, vanno titolo e artista dei brani scelti.
+- **A GitHub** Kintune chiede solo qual è l'ultima versione, all'avvio. Il controllo si spegne dalla Guida, in **Aggiornamenti**.
 
 Niente arriva nella tua libreria finché non premi **Salva su Spotify**. Le playlist sono private.
 
-**Aggiornare.** Chiudi l'app e sostituisci il file. **Disinstallare.** Scollega Spotify dall'app, poi elimina l'EXE e le cartelle `%LOCALAPPDATA%\Kintune` e `%TEMP%\.net\Kintune`.
+**Aggiornare.** Dalla 1.3.0 Kintune propone da solo le nuove versioni: **Aggiorna ora** la scarica, la sostituisce e riapre l'app, e i tuoi dati restano. Ogni versione è firmata dall'autore: se la firma non corrisponde non viene installato nulla. Dalla 1.2.0 o precedenti chiudi l'app e sostituisci il file a mano. **Disinstallare.** Scollega Spotify dall'app, poi elimina l'EXE e le cartelle `%LOCALAPPDATA%\Kintune` e `%TEMP%\.net\Kintune`.
 
 ## Prove
 
@@ -72,7 +73,10 @@ Lo script crea `dist\Kintune.exe`.
 | `src/PlaylistEngine.cs` | Lettura della cronologia e playlist dagli ascolti |
 | `src/SpotifyClient.cs` | Collegamento e richieste a Spotify |
 | `src/GuideView.xaml.cs` | Guida |
+| `src/ScoreStrip.cs` | Spartito |
+| `src/Updates.cs` | Ricerca e verifica degli aggiornamenti |
 | `src/Lang.cs` | Italiano e inglese |
+| `tools/firma.cs` | Firma delle release, solo per chi le pubblica |
 
 ## Licenza
 

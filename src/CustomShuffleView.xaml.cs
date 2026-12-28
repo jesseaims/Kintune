@@ -77,7 +77,7 @@ public partial class CustomShuffleView : UserControl
         InitializeComponent();
         inks = (InkMap)FindResource("ArtistInks");
         Score.NoteChosen += index => PreviewList.ScrollIntoView(preview[index]);
-        preview.CollectionChanged += (_, _) => { if (!filling) WriteScore(); };
+        preview.CollectionChanged += (_, _) => { if (!filling && !Score.Working) WriteScore(); };
         Loaded += (_, _) => Refresh();
         PickedList.ItemsSource = picked;
         SearchList.ItemsSource = found;
@@ -235,7 +235,7 @@ public partial class CustomShuffleView : UserControl
         SettingsScroll.MaxHeight = Math.Max(120, e.NewSize.Height - 356);
 
     /// <summary>Nelle finestre basse la partitura si stringe per lasciare spazio ai brani.</summary>
-    internal void FitScore(double height) => Score.Height = height;
+    internal void FitScore(double height) => Score.Staves = height;
 
     internal void FitMascot(double mascot, double sketch)
     {
@@ -655,6 +655,7 @@ public partial class CustomShuffleView : UserControl
         {
             generating = null;
             Sketch.Working = Score.Working = false;
+            WriteScore();
             ShowNote(Say.Join(notes));
             host.SetBusy(false);
             if (previous is not null && !host.Lifetime.IsCancellationRequested)
