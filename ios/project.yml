@@ -48,7 +48,7 @@ targets:
     platform: iOS
     sources: [UITests]
     dependencies: [{ target: Kintune }]
-    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES, SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated } }
 schemes:
   Kintune:
     build: { targets: { Kintune: all } }
