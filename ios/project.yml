@@ -1,0 +1,56 @@
+# Il progetto Xcode si crea da qui con XcodeGen: non va salvato nel repository.
+name: Kintune
+options:
+  bundleIdPrefix: it.samware
+  deploymentTarget: { iOS: "26.0" }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Kintune:
+    type: application
+    platform: iOS
+    sources: [Kintune]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: it.samware.kintune
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Kintune
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: it
+        CFBundleLocalizations: [it, en]
+        UILaunchScreen: { UIColorName: Canvas }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        CADisableMinimumFrameDurationOnPhone: true # 120 Hz sugli iPhone Pro.
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: Serve a inquadrare il QR di Kintune per Windows. Used to scan the QR code from Kintune for Windows.
+        CFBundleURLTypes:
+          - CFBundleURLName: it.samware.kintune.login
+            CFBundleURLSchemes: [kintune-login]
+  KintuneTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Kintune }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+  KintuneUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Kintune }]
+    settings: { base: { GENERATE_INFOPLIST_FILE: YES } }
+schemes:
+  Kintune:
+    build: { targets: { Kintune: all } }
+    test: { targets: [KintuneTests, KintuneUITests] }
+    archive: { config: Release }

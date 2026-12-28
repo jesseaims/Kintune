@@ -1,0 +1,93 @@
+import Foundation
+import Testing
+@testable import Kintune
+
+/// parity.json contiene richieste, risposte inventate e scelte di Kintune per Windows: qui devono uscire identiche.
+struct ParityTests {
+    struct Record: Decodable {
+        struct Name: Decodable { let value, clean, key: String }
+        struct Track: Decodable, Equatable { let uri, title, it, en: String; let sources: [String]; let strength: Double }
+        struct Seed: Decodable { let uri, title: String; let artists: [String] }
+        struct Case: Decodable {
+            let name: String, seeds: [Seed], count: Int, liked: Bool, known: [String], key: String?, seed: Int, first: Int
+            let tracks: [Track], resumed: [Track], unmatched: [String], allKnown: [String], skippedArtists: Int, replies: [String: String]
+        }
+        let names: [Name], cases: [Case]
+    }
+
+    static let record: Record = {
+        final class Here {}
+        let file = Bundle(for: Here.self).url(forResource: "parity", withExtension: "json")!
+        return try! JSONDecoder().decode(Record.self, from: Data(contentsOf: file))
+    }()
+
+    final class Replay: Web {
+        let replies: [String: String]
+        var asked: Set<String> = [], unknown: [String] = []
+        init(_ replies: [String: String]) { self.replies = replies }
+        func send(_ request: URLRequest) async throws -> Reply {
+            let url = request.url!.absoluteString
+            asked.insert(url)
+            guard let body = replies[url] else {
+                unknown.append(url)
+                throw URLError(.fileDoesNotExist)
+            }
+            return Reply(data: Data(body.utf8))
+        }
+    }
+
+    final class Fixed: Chance {
+        var state: Int
+        init(_ seed: Int) { state = seed }
+        override func next() -> Int {
+            state = (state * 1_103_515_245 + 12345) & 0x7FFF_FFFF
+            return state
+        }
+        override func nextDouble() -> Double { Double(next()) / 2_147_483_648 }
+    }
+
+    @Test func names() {
+        for name in Self.record.names {
+            #expect(Names.clean(name.value) == name.clean, "\(name.value)")
+            #expect(Names.key(name.value) == name.key, "\(name.value)")
+        }
+    }
+
+    @Test(arguments: 0..<7) func choices(_ index: Int) async throws {
+        let wanted = Self.record.cases[index]
+        let web = Replay(wanted.replies), spotify = SpotifyClient(web: web)
+        let session = SpotifySession(clientId: "x", accessToken: "x", refreshToken: "x", expires: .distantFuture)
+        let seeds = wanted.seeds.map { ShuffleTrack(uri: $0.uri, title: $0.title, artists: $0.artists) }
+        func start(_ count: Int, _ seed: Int) async throws -> ShuffleRun {
+            try await ShuffleRun.create(affinity: AffinityClient(web: web, pace: .zero), seeds: seeds, count: count, excludeLiked: wanted.liked,
+                known: Set(wanted.known), lastFmKey: wanted.key, chance: Fixed(seed)) { _, _ in }
+        }
+        func plain(_ track: ShuffleTrack) -> Record.Track {
+            .init(uri: track.uri, title: track.title, it: track.reason!.it, en: track.reason!.en, sources: track.sources, strength: track.strength)
+        }
+
+        let run = try await start(wanted.count, wanted.seed)
+        var tracks: [ShuffleTrack] = []
+        func find(_ count: Int) async throws { try await run.find(spotify: spotify, session: { session }, count: count) { tracks.append($0) } }
+        try await find(wanted.count)
+        #expect(tracks.count == wanted.first)
+        for i in [2, 5, 9] { run.remove(tracks[i].uri) }
+        try await find(2)
+        run.restore(tracks[5].uri)
+        try await find(1)
+
+        let again = try await start(wanted.first, wanted.seed + 50)
+        for track in tracks { again.adopt(track) }
+        again.remove(tracks[0].uri)
+        var resumed: [ShuffleTrack] = []
+        try await again.find(spotify: spotify, session: { session }, count: 3) { resumed.append($0) }
+
+        #expect(web.unknown.isEmpty, "Richieste diverse: \(web.unknown.prefix(3))")
+        #expect(web.asked.count == wanted.replies.count)
+        #expect(tracks.map(plain) == wanted.tracks)
+        #expect(resumed.map(plain) == wanted.resumed)
+        #expect(run.unmatched == wanted.unmatched)
+        #expect(run.allKnown == wanted.allKnown)
+        #expect(run.skippedArtists == wanted.skippedArtists)
+    }
+}
