@@ -544,6 +544,7 @@ public partial class MainWindow : Window
             menu.Items.Add(row);
         }
         Add(T("Cambia Client ID…", "Change Client ID…"), ChangeClientId);
+        if (clientId is not null) Add(T("Collega iPhone…", "Connect iPhone…"), (_, _) => PhoneDialog().ShowDialog());
         if (session is not null) Add(T("Scollega Spotify", "Disconnect Spotify"), Disconnect);
         return menu;
     }
@@ -672,6 +673,49 @@ public partial class MainWindow : Window
         body.Children.Add(buttons);
         dialog.Loaded += (_, _) => input.Focus();
         return (dialog, input);
+    }
+
+    /// <summary>Il Client ID in un QR, da inquadrare con Kintune per iPhone. Contiene solo quello: l'accesso si fa sul telefono.</summary>
+    private Window PhoneDialog()
+    {
+        var dialog = new Window
+        {
+            Title = T("Collega iPhone", "Connect iPhone"), Width = 400, SizeToContent = SizeToContent.Height, Owner = IsLoaded ? this : null,
+            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            Background = (System.Windows.Media.Brush)FindResource("Surface"),
+            Foreground = (System.Windows.Media.Brush)FindResource("Ink"), FontSize = 15
+        };
+        dialog.Resources.MergedDictionaries.Add(Resources);
+        dialog.FontFamily = FontFamily;
+        TitleBar.Blend(dialog, (Color)FindResource("CanvasColor"), (Color)FindResource("InkColor"));
+        var body = new StackPanel { Margin = new Thickness(20) };
+        dialog.Content = body;
+        body.Children.Add(new TextBlock
+        {
+            Text = T("Apri Kintune sull’iPhone, premi Inquadra il QR e punta la fotocamera qui.", "Open Kintune on your iPhone, press Scan the QR code and point the camera here."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
+        });
+
+        // Fondo chiaro e margine di quattro quadretti: servono alla fotocamera.
+        const int Dot = 7;
+        var dark = QrCode.Encode("kintune-login://setup?client=" + clientId);
+        var squares = new System.Windows.Media.GeometryGroup { FillRule = System.Windows.Media.FillRule.Nonzero };
+        for (int row = 0; row < QrCode.Size; row++)
+            for (int column = 0; column < QrCode.Size; column++)
+                if (dark[row, column]) squares.Children.Add(new System.Windows.Media.RectangleGeometry(new Rect(column * Dot, row * Dot, Dot, Dot)));
+        squares.Freeze();
+        var code = new System.Windows.Shapes.Path { Data = squares, Fill = System.Windows.Media.Brushes.Black, Width = QrCode.Size * Dot, Height = QrCode.Size * Dot, SnapsToDevicePixels = true };
+        System.Windows.Media.RenderOptions.SetEdgeMode(code, System.Windows.Media.EdgeMode.Aliased);
+        var plate = new Border { Background = System.Windows.Media.Brushes.White, CornerRadius = new CornerRadius(12), Padding = new Thickness(4 * Dot), HorizontalAlignment = HorizontalAlignment.Center, Child = code };
+        System.Windows.Automation.AutomationProperties.SetName(plate, T("QR con il Client ID", "QR code with the Client ID"));
+        body.Children.Add(plate);
+        body.Children.Add(new TextBlock
+        {
+            Text = T("Il QR contiene solo il Client ID. L’accesso a Spotify si fa sull’iPhone.", "The QR code only contains your Client ID. You sign in to Spotify on the iPhone."),
+            Style = (Style)FindResource("Support"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 16)
+        });
+        body.Children.Add(new Button { Content = T("Chiudi", "Close"), IsCancel = true, IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right });
+        return dialog;
     }
 
     private async void SaveSpotify(object sender, RoutedEventArgs e)

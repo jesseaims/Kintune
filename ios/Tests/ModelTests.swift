@@ -1,4 +1,3 @@
-import CoreImage
 import Foundation
 import Testing
 @testable import Kintune

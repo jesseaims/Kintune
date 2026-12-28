@@ -1,5 +1,7 @@
+import CoreImage
 import Foundation
 import Testing
+import UIKit
 @testable import Kintune
 
 /// parity.json contiene richieste, risposte inventate e scelte di Kintune per Windows: qui devono uscire identiche.
@@ -12,7 +14,7 @@ struct ParityTests {
             let name: String, seeds: [Seed], count: Int, liked: Bool, known: [String], key: String?, seed: Int, first: Int
             let tracks: [Track], resumed: [Track], unmatched: [String], allKnown: [String], skippedArtists: Int, replies: [String: String]
         }
-        let names: [Name], cases: [Case]
+        let qr: [String], names: [Name], cases: [Case]
     }
 
     static let record: Record = {
@@ -51,6 +53,23 @@ struct ParityTests {
             #expect(Names.clean(name.value) == name.clean, "\(name.value)")
             #expect(Names.key(name.value) == name.key, "\(name.value)")
         }
+    }
+
+    /// Il QR disegnato da Kintune per Windows si legge con gli strumenti di Apple e contiene il Client ID.
+    @Test func qrFromWindows() throws {
+        let rows = Self.record.qr, dot = 8, side = CGFloat((rows.count + 8) * dot)
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            UIColor.black.setFill()
+            for (y, row) in rows.enumerated() {
+                for (x, mark) in row.enumerated() where mark == "#" { context.fill(CGRect(x: (x + 4) * dot, y: (y + 4) * dot, width: dot, height: dot)) }
+            }
+        }
+        let detector = try #require(CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let found = detector.features(in: CIImage(cgImage: picture.cgImage!)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        #expect(found == ["kintune-login://setup?client=0123456789abcdef0123456789abcdef"])
+        #expect(AppModel.clientId(in: found.first ?? "") == "0123456789abcdef0123456789abcdef")
     }
 
     @Test(arguments: 0..<7) func choices(_ index: Int) async throws {
