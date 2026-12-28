@@ -75,7 +75,9 @@ Lo script crea `dist\Kintune.exe`.
 | `src/GuideView.xaml.cs` | Guida |
 | `src/ScoreStrip.cs` | Spartito |
 | `src/Updates.cs` | Ricerca e verifica degli aggiornamenti |
+| `src/QrCode.cs` | QR con il Client ID per l’iPhone |
 | `src/Lang.cs` | Italiano e inglese |
+| `ios/` | Kintune per iPhone, in prova |
 | `tools/firma.cs` | Firma delle release, solo per chi le pubblica |
 
 ## Licenza

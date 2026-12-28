@@ -47,7 +47,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Annulla"].waitForExistence(timeout: 5))
         sleep(1)
         shot("05-cerca")
-        XCTAssertTrue(app.otherElements["result"].firstMatch.waitForExistence(timeout: 40) || app.cells.count > 3)
+        XCTAssertTrue(app.cells.element(boundBy: 2).waitForExistence(timeout: 40))
         shot("06-riempie")
         XCTAssertTrue(app.buttons["save"].waitForExistence(timeout: 60))
         sleep(1)

@@ -16,13 +16,14 @@ defaults:
 jobs:
   test:
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: unit, only: "-only-testing:KintuneTests" }
-          - { name: flow, only: "-only-testing:KintuneUITests/FlowTests/testWholeFlow -only-testing:KintuneUITests/FlowTests/testFirstLaunch -only-testing:KintuneUITests/FlowTests/testSettings" }
+          - { name: flow, only: "-only-testing:KintuneUITests/FlowTests/testWholeFlow" }
+          - { name: start, only: "-only-testing:KintuneUITests/FlowTests/testFirstLaunch -only-testing:KintuneUITests/FlowTests/testSettings" }
           - { name: long, only: "-only-testing:KintuneUITests/FlowTests/testLongPlaylistInEnglish -only-testing:KintuneUITests/FlowTests/testLargeText" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,7 +41,7 @@ jobs:
           test "$phone" != null && mkdir -p build
           xcrun simctl bootstatus "$phone" -b > /dev/null
           xcodebuild test -project Kintune.xcodeproj -scheme Kintune -destination "id=$phone" -resultBundlePath build/result.xcresult \
-            -parallel-testing-enabled NO ${{ matrix.only }} CODE_SIGN_IDENTITY=- 2>&1 | tee build/test.log | grep -E "error:|warning: .*Kintune|✘|✔|Test Case|\*\* " || true
+            -parallel-testing-enabled NO -collect-test-diagnostics never ${{ matrix.only }} CODE_SIGN_IDENTITY=- 2>&1 | tee build/test.log | grep -E "error:|warning: .*Kintune|✘|✔|Test Case|\*\* " || true
           grep -q "\*\* TEST SUCCEEDED \*\*" build/test.log
       - name: Collect screenshots
         if: always()

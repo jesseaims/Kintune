@@ -15,7 +15,7 @@ Con un account gratuito l'app dura 7 giorni. Per rinnovarla ripeti i passi 1 e 2
 ## Collegamento a Spotify
 
 1. Nel [Dashboard Spotify](https://developer.spotify.com/dashboard) apri la tua app, poi **Settings > Edit**. Aggiungi `kintune-login://callback` ai **Redirect URIs**, senza togliere quello di Windows, e salva.
-2. Sull'iPhone inquadra il QR di Kintune per Windows (menu Spotify, **Collega iPhone**) oppure incolla il Client ID.
+2. Sull'iPhone inquadra il QR di Kintune per Windows (menu Spotify, **Collega iPhone**, dalle versioni successive alla 1.3.0) oppure incolla il Client ID.
 3. Premi **Collega Spotify** e accedi nella pagina di Spotify.
 
 ## Sviluppo
