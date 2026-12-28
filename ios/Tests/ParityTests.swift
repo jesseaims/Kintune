@@ -39,7 +39,7 @@ struct ParityTests {
     }
 
     nonisolated final class Fixed: Chance {
-        var state: Int
+        nonisolated(unsafe) var state: Int
         init(_ seed: Int) { state = seed }
         override func next() -> Int {
             state = (state * 1_103_515_245 + 12345) & 0x7FFF_FFFF
