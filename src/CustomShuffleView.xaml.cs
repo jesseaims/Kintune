@@ -183,7 +183,7 @@ public partial class CustomShuffleView : UserControl
         SaveButton.Visibility = playlistUrl is null ? Visibility.Visible : Visibility.Collapsed;
         SavedMark.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
         PreviewCaption.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
-        PreviewTab.Show(preview.Count > 0 ? T($"Anteprima ({N(preview.Count)})", $"Preview ({E(preview.Count)})") : T("Anteprima", "Preview"));
+        ShowPreviewCount();
         PreviewTitle.Show(PlaylistName.Text.Trim() is { Length: > 0 } name ? Say.Same(name) : T("Anteprima", "Preview"));
         if (generating is null && preview.Count > 0)
             PreviewCaption.Show(Tracks(preview.Count));
@@ -224,6 +224,9 @@ public partial class CustomShuffleView : UserControl
         EmptyConnect.Visibility = offerConnect ? Visibility.Visible : Visibility.Collapsed;
         EmptyConnect.IsEnabled = !host.IsBusy;
     }
+
+    private void ShowPreviewCount() =>
+        PreviewTab.Show(preview.Count > 0 ? T($"Anteprima ({N(preview.Count)})", $"Preview ({E(preview.Count)})") : T("Anteprima", "Preview"));
 
     private void OpenGuide(object sender, RoutedEventArgs e) => host.OpenGuide(GuideView.Connecting);
 
@@ -599,6 +602,7 @@ public partial class CustomShuffleView : UserControl
         PreviewTab.IsChecked = true;
         using var current = CancellationTokenSource.CreateLinkedTokenSource(host.Lifetime);
         generating = current;
+        Sketch.Working = Score.Working = true;
         host.SetBusy(true);
         var notes = new List<Say>();
         try
@@ -611,7 +615,11 @@ public partial class CustomShuffleView : UserControl
             run = created;
             if (include)
                 foreach (var seed in seeds) preview.Add(seed with { Reason = T("Scelto da te", "Your pick") });
-            void Count() => PreviewCaption.Show(T($"{N(preview.Count)} di {N(count)} brani", $"{E(preview.Count)} of {E(count)} tracks"));
+            void Count()
+            {
+                PreviewCaption.Show(T($"{N(preview.Count)} di {N(count)} brani", $"{E(preview.Count)} of {E(count)} tracks"));
+                ShowPreviewCount();
+            }
             Count();
             if (created.Unmatched.Count > 0)
                 notes.Add(T("Nessuna affinità trovata per: ", "No related music found for: ") + $"{string.Join(", ", created.Unmatched.Take(5))}{(created.Unmatched.Count > 5 ? "…" : "")}.");
@@ -646,6 +654,7 @@ public partial class CustomShuffleView : UserControl
         finally
         {
             generating = null;
+            Sketch.Working = Score.Working = false;
             ShowNote(Say.Join(notes));
             host.SetBusy(false);
             if (previous is not null && !host.Lifetime.IsCancellationRequested)

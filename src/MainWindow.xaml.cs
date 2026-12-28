@@ -342,6 +342,7 @@ public partial class MainWindow : Window
         int period = int.Parse((string)((ComboBoxItem)Period.SelectedItem).Tag, CultureInfo.InvariantCulture);
         InvalidatePreview();
         SetBusy(true);
+        Sketch.Working = Score.Working = true;
         GenerateButton.Show(T("Generazione…", "Generating…"));
         EmptyTitle.Show(T("Selezione dei brani…", "Selecting tracks…"));
         EmptyHint.Show(T("Kintune sta leggendo i file importati.", "Kintune is reading your files."));
@@ -406,6 +407,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         finally
         {
+            Sketch.Working = Score.Working = false;
             GenerateButton.Show(T("Genera playlist", "Generate playlist"));
             SetBusy(false);
         }

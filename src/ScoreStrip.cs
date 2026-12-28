@@ -74,6 +74,11 @@ public sealed class ScoreStrip : FrameworkElement
 {
     private static readonly DependencyProperty GrowthProperty = DependencyProperty.Register("Growth", typeof(double), typeof(ScoreStrip),
         new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender));
+    // Quanto è scorso il disegno, da 0 a 1: a 1 è di nuovo identico all'inizio.
+    private static readonly DependencyProperty PhaseProperty = DependencyProperty.Register("Phase", typeof(double), typeof(ScoreStrip),
+        new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
+    private static readonly DependencyProperty RevealProperty = DependencyProperty.Register("Reveal", typeof(double), typeof(ScoreStrip),
+        new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty StaffProperty = DependencyProperty.Register(nameof(Staff), typeof(Brush), typeof(ScoreStrip),
         new FrameworkPropertyMetadata(Brushes.Transparent, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty MarkerProperty = DependencyProperty.Register(nameof(Marker), typeof(Brush), typeof(ScoreStrip),
@@ -92,12 +97,62 @@ public sealed class ScoreStrip : FrameworkElement
     private int[] lanes = [];
     private int expected;
     private int hovered = -1;
+    private bool working;
+
+    // Mentre scorre, le note entrano ed escono sfumando ai bordi.
+    private static readonly Brush Edges = FadedEdges();
 
     public Brush Staff { get => (Brush)GetValue(StaffProperty); set => SetValue(StaffProperty, value); }
     public Brush Marker { get => (Brush)GetValue(MarkerProperty); set => SetValue(MarkerProperty, value); }
     public bool IsSketch { get => (bool)GetValue(IsSketchProperty); set => SetValue(IsSketchProperty, value); }
 
     internal event Action<int>? NoteChosen;
+
+    /// <summary>
+    /// Durante una generazione la partitura scorre senza fine; al termine compaiono le note vere, da sinistra a destra.
+    /// Con le animazioni di Windows spente resta ferma.
+    /// </summary>
+    internal bool Working
+    {
+        get => working;
+        set
+        {
+            if (working == value) return;
+            working = value;
+            Hover(-1);
+            bool animate = SystemParameters.ClientAreaAnimation;
+            if (working)
+            {
+                if (animate)
+                {
+                    OpacityMask = Edges;
+                    var scroll = new DoubleAnimation(0, 1, TimeSpan.FromSeconds(14)) { RepeatBehavior = RepeatBehavior.Forever };
+                    Timeline.SetDesiredFrameRate(scroll, 60);
+                    BeginAnimation(PhaseProperty, scroll);
+                }
+            }
+            else
+            {
+                OpacityMask = null;
+                double phase = (double)GetValue(PhaseProperty);
+                // Il disegno degli stati vuoti torna al suo posto per la via più breve.
+                BeginAnimation(PhaseProperty, IsSketch && animate ? new DoubleAnimation(phase, phase < .5 ? 0 : 1, TimeSpan.FromMilliseconds(700))
+                    { EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop } : null);
+                if (!IsSketch && animate) BeginAnimation(RevealProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(900)));
+            }
+            InvalidateVisual();
+        }
+    }
+
+    private static LinearGradientBrush FadedEdges()
+    {
+        var brush = new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Colors.Transparent, 0), new(Colors.Black, .06), new(Colors.Black, .94), new(Colors.Transparent, 1)
+        }, 0);
+        brush.Freeze();
+        return brush;
+    }
 
     /// <param name="total">Brani attesi: durante la ricerca la partitura si riempie fino a quel punto.</param>
     internal void Show(IReadOnlyList<ScoreNote> score, int total)
@@ -121,7 +176,7 @@ public sealed class ScoreStrip : FrameworkElement
     {
         drawing.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         if (ActualWidth < 40 || ActualHeight < 20) return;
-        if (IsSketch) { DrawSketch(drawing); return; }
+        if (IsSketch || working) { DrawSketch(drawing); return; }
         if (lanes.Length == 0) return;
 
         double gap = ActualHeight / lanes.Length;
@@ -129,11 +184,18 @@ public sealed class ScoreStrip : FrameworkElement
         double step = Step;
         double length = Math.Max(1.5, step - Math.Min(5, step * .3));
         double growth = (double)GetValue(GrowthProperty);
+        double reveal = (double)GetValue(RevealProperty);
+        double wave = Math.Max(4, notes.Count * .4); // Note che crescono insieme.
         for (int i = 0; i < notes.Count; i++)
         {
             var note = notes[i];
             double x = i * step;
             double scale = i == notes.Count - 1 ? growth : 1;
+            if (reveal < 1)
+            {
+                double part = Math.Clamp((reveal * (notes.Count + wave) - i) / wave, 0, 1);
+                scale *= 1 - (1 - part) * (1 - part) * (1 - part);
+            }
             double height = Math.Min(gap * .72, 7 + 7 * Math.Clamp(note.Strength, 0, 1)) * scale;
             if (i == hovered) drawing.DrawRoundedRectangle(Marker, null, new Rect(x - 2, 0, length + 4, ActualHeight), 4, 4);
             double[] rows = note.Lanes.Select(lane => gap * (Array.IndexOf(lanes, lane) + .5)).ToArray();
@@ -150,7 +212,15 @@ public sealed class ScoreStrip : FrameworkElement
         double gap = ActualHeight / rows;
         for (int i = 0; i < rows; i++) DrawStaff(drawing, gap * (i + .5));
         double unit = ActualWidth / Sketch.Sum(note => note.Length + .45);
-        double x = unit * .2;
+        double shift = (double)GetValue(PhaseProperty) * ActualWidth;
+        drawing.PushClip(new RectangleGeometry(new Rect(RenderSize)));
+        DrawPattern(drawing, gap, unit, unit * .2 - shift);
+        if (shift > 0) DrawPattern(drawing, gap, unit, unit * .2 - shift + ActualWidth);
+        drawing.Pop();
+    }
+
+    private static void DrawPattern(DrawingContext drawing, double gap, double unit, double x)
+    {
         foreach (var (lane, chord, length) in Sketch)
         {
             double y = gap * (lane + .5), width = unit * length, height = Math.Min(gap * .5, 14);
@@ -177,7 +247,7 @@ public sealed class ScoreStrip : FrameworkElement
 
     private double Step => Math.Min(34, ActualWidth / Math.Max(1, expected));
 
-    private int NoteAt(Point point) => !IsSketch && (int)(point.X / Step) is var index && index >= 0 && index < notes.Count ? index : -1;
+    private int NoteAt(Point point) => !IsSketch && !working && (int)(point.X / Step) is var index && index >= 0 && index < notes.Count ? index : -1;
 
     protected override void OnMouseMove(MouseEventArgs e) => Hover(NoteAt(e.GetPosition(this)));
     protected override void OnMouseLeave(MouseEventArgs e) => Hover(-1);
