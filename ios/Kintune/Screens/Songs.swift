@@ -247,6 +247,7 @@ struct PicksDock: View {
                         .buttonStyle(MainButton(wide: false))
                         .accessibilityIdentifier("compose")
                 }
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.leading, 14)
                 .padding([.vertical, .trailing], 7)
                 .glassEffect(.regular.tint(Palette.side.opacity(0.75)), in: .capsule)

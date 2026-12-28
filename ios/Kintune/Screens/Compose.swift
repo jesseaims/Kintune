@@ -91,7 +91,7 @@ struct ComposeSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Dock {
+                Dock(ground: Palette.side) {
                     if let obstacle = model.obstacle {
                         Text(obstacle.text).font(.subheadline).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
                     }
@@ -103,8 +103,6 @@ struct ComposeSheet: View {
                     .disabled(model.obstacle != nil || model.isBusy)
                     .accessibilityIdentifier("generate")
                 }
-                .padding(.top, 10)
-                .background(Palette.side.opacity(0.94))
             }
         }
         .presentationBackground(Palette.side)

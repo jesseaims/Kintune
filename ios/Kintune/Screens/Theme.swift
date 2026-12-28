@@ -39,6 +39,9 @@ struct MainButton: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(Palette.onAction)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .fixedSize(horizontal: !wide, vertical: false)
             .padding(.horizontal, 22)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: wide ? 52 : 44)
             .background(Palette.action, in: .capsule)
@@ -141,6 +144,7 @@ struct Cover: View {
 /// L'avviso in basso e, sotto, i comandi della schermata.
 struct Dock<Content: View>: View {
     @Environment(AppModel.self) private var model
+    var ground = Palette.canvas
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -172,7 +176,15 @@ struct Dock<Content: View>: View {
             content
         }
         .padding(.horizontal, 16)
+        .padding(.top, 22)
         .padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+        // L'elenco sfuma prima dei comandi.
+        .background {
+            LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.94), location: 0.45)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
         .animation(.snappy(duration: 0.28), value: model.notice?.id)
     }
 }

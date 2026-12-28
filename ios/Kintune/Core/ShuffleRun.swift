@@ -101,7 +101,9 @@ final class ShuffleRun {
             if byArtist[key] == nil { order.append(key) }
             byArtist[key, default: []].append(seed)
         }
-        var artists = shuffled(order.map { byArtist[$0]! }, chance) { $0.count > $1.count }
+        var artists = order.map { byArtist[$0]! }
+        // Come .NET, con un solo artista non si estrae nessun numero.
+        if artists.count > 1 { artists = shuffled(artists, chance) { $0.count > $1.count } }
         run.skippedArtists = max(0, artists.count - maxArtists)
         artists = Array(artists.prefix(maxArtists))
         let total = Double(artists.reduce(0) { $0 + $1.count })

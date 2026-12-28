@@ -88,7 +88,11 @@ final class FlowTests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.25)).tap()
         sleep(1)
         shot("23-note")
-        app.tabBars.buttons.element(boundBy: 0).tap()
+    }
+
+    @MainActor func testSettings() {
+        let app = launch("-language", "english")
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["Disconnect Spotify"].waitForExistence(timeout: 5))
         shot("24-settings")
