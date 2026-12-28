@@ -74,4 +74,8 @@ Lo script crea `dist\Kintune.exe`.
 | `src/GuideView.xaml.cs` | Guida |
 | `src/Lang.cs` | Italiano e inglese |
 
+## Licenza
+
+Il codice è distribuito con licenza [MIT](LICENSE). Il logo, l'icona e il personaggio (`logo.png` e i file in `src/Assets`) non sono coperti da questa licenza.
+
 Kintune è un progetto indipendente, non affiliato a Spotify, Deezer o Last.fm.
