@@ -49,7 +49,10 @@ public partial class CustomShuffleView : UserControl
     private ShuffleRun? run;
     // Bastano a ricreare la generazione di un'anteprima ripresa, quando si chiede un rimpiazzo.
     private ShuffleTrack[] seeds = [];
-    private bool seedsExcludeLiked;
+    private Exclusions exclusions = new(true, false, false);
+    private PlaylistMemory playlistMemory = null!;
+    // La cronologia può essere grande: si rilegge solo se cambiano i file.
+    private (string Files, HashSet<string> Songs)? played;
     private readonly List<ShuffleTrack> dropped = [];
     private PreviewState? replaced;
     private bool filling;
@@ -90,6 +93,7 @@ public partial class CustomShuffleView : UserControl
         host = window;
         spotify = client;
         affinity = affinityClient;
+        playlistMemory = new PlaylistMemory(client);
         lastFmKey = LocalStore.Read(LocalStore.LastFmKey);
         ShowLastFmState();
     }
@@ -100,18 +104,21 @@ public partial class CustomShuffleView : UserControl
         if (choices.ShuffleName.Trim().Length > 0) PlaylistName.Text = choices.ShuffleName;
         IncludePicked.IsChecked = choices.IncludePicked;
         ExcludeLiked.IsChecked = choices.ExcludeLiked;
+        ExcludePlaylists.IsChecked = choices.ExcludePlaylists;
+        ExcludePlayed.IsChecked = choices.ExcludePlayed;
         SetPicks(SavedChoices.Song.Load(choices.Picked));
         if (choices.Shuffle is { } draft && SavedChoices.Song.Load(draft.Tracks) is { Length: > 0 } tracks)
             PutPreview(new(tracks, null, draft.Expected, draft.Submitted, false, SavedChoices.PlaylistUrl(draft.Url), draft.Note ?? Say.None,
                 (draft.Colors ?? []).Where(color => color.Value >= 0 && color.Value < Inks.All.Length).DistinctBy(color => color.Value).ToArray(),
-                SavedChoices.Song.Load(draft.Seeds), draft.ExcludeLiked, SavedChoices.Song.Load(draft.Dropped)));
+                SavedChoices.Song.Load(draft.Seeds), new(draft.ExcludeLiked, draft.ExcludePlaylists, draft.ExcludePlayed), SavedChoices.Song.Load(draft.Dropped)));
     }
 
     internal SavedChoices Remember(SavedChoices choices) => choices with
     {
         Picked = picked.Select(SavedChoices.Song.From).ToArray(), Shuffle = Draft(),
         ShuffleCount = TrackCount.Text, ShuffleName = PlaylistName.Text,
-        IncludePicked = IncludePicked.IsChecked == true, ExcludeLiked = ExcludeLiked.IsChecked == true
+        IncludePicked = IncludePicked.IsChecked == true, ExcludeLiked = ExcludeLiked.IsChecked == true,
+        ExcludePlaylists = ExcludePlaylists.IsChecked == true, ExcludePlayed = ExcludePlayed.IsChecked == true
     };
 
     private SavedChoices.ShuffleDraft? Draft()
@@ -119,8 +126,8 @@ public partial class CustomShuffleView : UserControl
         // Durante una generazione vale ancora l'anteprima completa di prima.
         var state = generating is not null || preview.Count == 0 ? replaced ?? TakePreview() : TakePreview();
         return state is null or { Saved: true } ? null : new(state.Tracks.Select(SavedChoices.Song.From).ToArray(),
-            state.Seeds.Select(SavedChoices.Song.From).ToArray(), state.Dropped.Select(SavedChoices.Song.From).ToArray(), state.ExcludeLiked,
-            state.Expected, state.Submitted, state.Url, state.Note, state.Colors.ToDictionary());
+            state.Seeds.Select(SavedChoices.Song.From).ToArray(), state.Dropped.Select(SavedChoices.Song.From).ToArray(), state.Exclusions.Liked,
+            state.Expected, state.Submitted, state.Url, state.Note, state.Colors.ToDictionary(), state.Exclusions.Playlists, state.Exclusions.Played);
     }
 
     internal bool HasPreview => preview.Count > 0;
@@ -148,6 +155,14 @@ public partial class CustomShuffleView : UserControl
         PickedEmpty.Visibility = picked.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearButton.Visibility = picked.Count == 0 ? Visibility.Hidden : Visibility.Visible;
         PickedList.IsEnabled = SearchList.IsEnabled = PlaylistTracks.IsEnabled = Settings.IsEnabled = ClearButton.IsEnabled = idle;
+
+        bool chosen = host.HistoryFiles.Count > 0;
+        PlayedFiles.Visibility = ExcludePlayed.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PlayedCaption.Show(!chosen ? T("Manca la cronologia estesa", "Extended history missing")
+            : host.HistoryFiles.Count == 1 ? Say.Same(Path.GetFileName(host.HistoryFiles[0]))
+            : T($"{N(host.HistoryFiles.Count)} file di cronologia", $"{E(host.HistoryFiles.Count)} history files"));
+        PlayedCaption.ToolTip = chosen ? string.Join(Environment.NewLine, host.HistoryFiles) : null;
+        PlayedButton.Show(chosen ? T("Cambia…", "Change…") : T("Scegli…", "Choose…"));
 
         GenerateButton.Show(generating is not null ? T("Annulla", "Cancel") : T("Genera playlist", "Generate playlist"));
         GenerateButton.IsEnabled = generating is not null || idle;
@@ -468,6 +483,60 @@ public partial class CustomShuffleView : UserControl
         Refresh();
     }
 
+    // --- Brani da escludere ---
+
+    private void PlayedToggled(object sender, RoutedEventArgs e)
+    {
+        if (ExcludePlayed.IsChecked == true && host.HistoryFiles.Count == 0)
+        {
+            host.ChooseHistory(sender, e);
+            ExcludePlayed.IsChecked = host.HistoryFiles.Count > 0;
+        }
+        ClearError(sender, e);
+    }
+
+    private void ChoosePlayed(object sender, RoutedEventArgs e)
+    {
+        host.ChooseHistory(sender, e);
+        ClearError(sender, e);
+    }
+
+    internal void ForgetPlaylists() => playlistMemory.Forget();
+
+    /// <summary>I brani che la generazione non deve proporre, oltre ai Mi piace che si controllano uno per uno.</summary>
+    private async Task<HashSet<string>> ReadKnownAsync(Exclusions wanted, Action<Say> progress, CancellationToken cancellation)
+    {
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        if (wanted.Played)
+        {
+            progress(T("Leggo la cronologia degli ascolti.", "Reading your listening history."));
+            known.UnionWith(await ReadPlayedAsync(host.HistoryFiles.ToArray(), cancellation));
+        }
+        if (wanted.Playlists)
+        {
+            progress(T("Controllo le tue playlist.", "Checking your playlists."));
+            known.UnionWith(await playlistMemory.ReadAsync(() => host.SessionAsync(cancellation),
+                (index, total) => progress(T($"Leggo le tue playlist: {N(index)} di {N(total)}.", $"Reading your playlists: {E(index)} of {E(total)}.")), cancellation));
+        }
+        return known;
+    }
+
+    private async Task<HashSet<string>> ReadPlayedAsync(string[] files, CancellationToken cancellation)
+    {
+        if (files.Length == 0) throw Fault(T("Scegli di nuovo il file della cronologia estesa, oppure spegni Escludi i già ascoltati.", "Choose your extended history file again, or turn off Exclude played songs."));
+        try
+        {
+            string key = string.Join('|', files.Select(file => $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}"));
+            if (played is not { } last || last.Files != key)
+                played = last = (key, await Task.Run(() => PlaylistEngine.ReadPlayed(files, cancellation), cancellation));
+            return last.Songs;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw Fault(T("Non riesco ad aprire il file della cronologia estesa. Sceglilo di nuovo.", "Can’t open your extended history file. Choose it again."), error);
+        }
+    }
+
     // --- Generazione ---
 
     private async void Generate(object sender, RoutedEventArgs e)
@@ -502,6 +571,12 @@ public partial class CustomShuffleView : UserControl
             TrackCount.Focus();
             return;
         }
+        if (ExcludePlayed.IsChecked == true && host.HistoryFiles.Count == 0)
+        {
+            ShowError(T("Scegli il file della cronologia estesa, oppure spegni Escludi i già ascoltati.", "Choose your extended history file, or turn off Exclude played songs."));
+            PlayedButton.Focus();
+            return;
+        }
         if (!host.IsConnected)
         {
             host.Tell(T("Collega Spotify, poi torna a Genera playlist.", "Connect Spotify, then press Generate playlist again."));
@@ -512,7 +587,7 @@ public partial class CustomShuffleView : UserControl
         var previous = replaced = TakePreview();
         run = null;
         seeds = picked.ToArray();
-        seedsExcludeLiked = ExcludeLiked.IsChecked == true;
+        exclusions = new(ExcludeLiked.IsChecked == true, ExcludePlaylists.IsChecked == true, ExcludePlayed.IsChecked == true);
         dropped.Clear();
         submitted = saved = false;
         playlistUrl = null;
@@ -528,8 +603,10 @@ public partial class CustomShuffleView : UserControl
         var notes = new List<Say>();
         try
         {
+            if (exclusions.Playlists || exclusions.Played) host.Tell(T("Lettura dei brani che conosci già…", "Reading the songs you already know…"));
+            var known = await ReadKnownAsync(exclusions, EmptyHint.Show, current.Token);
             host.Tell(T("Ricerca delle affinità…", "Finding related music…"));
-            var created = await ShuffleRun.CreateAsync(affinity, seeds, count, seedsExcludeLiked, lastFmKey, Random.Shared,
+            var created = await ShuffleRun.CreateAsync(affinity, seeds, count, exclusions.Liked, known, lastFmKey, Random.Shared,
                 (done, total) => EmptyHint.Show(T($"Cerco affinità: artista {done} di {total}.", $"Finding related music: artist {done} of {total}.")), current.Token);
             run = created;
             if (include)
@@ -538,6 +615,8 @@ public partial class CustomShuffleView : UserControl
             Count();
             if (created.Unmatched.Count > 0)
                 notes.Add(T("Nessuna affinità trovata per: ", "No related music found for: ") + $"{string.Join(", ", created.Unmatched.Take(5))}{(created.Unmatched.Count > 5 ? "…" : "")}.");
+            if (created.AllKnown.Count > 0)
+                notes.Add(T("I brani affini sono tutti tra quelli esclusi per: ", "All related tracks are among the excluded ones for: ") + $"{string.Join(", ", created.AllKnown.Take(5))}{(created.AllKnown.Count > 5 ? "…" : "")}.");
             if (created.SkippedArtists > 0)
                 notes.Add(T($"Ho usato i {ShuffleRun.MaxArtists} artisti più presenti tra quelli scelti.", $"Used the {ShuffleRun.MaxArtists} artists you picked most."));
             if (created.LastFmFailed) notes.Add(T("Last.fm non ha risposto: controlla la chiave. Ho usato solo Deezer.", "Last.fm didn’t respond: check your key. Used Deezer only."));
@@ -549,7 +628,8 @@ public partial class CustomShuffleView : UserControl
                 if (preview.Count == 1) Refresh();
             }, current.Token);
             if (preview.Count < count)
-                notes.Add(T($"Trovati {N(preview.Count)} dei {N(count)} brani richiesti. Aggiungi altre canzoni di partenza per averne di più.", $"Found {E(preview.Count)} of the {E(count)} tracks requested. Pick more songs to get more."));
+                notes.Add(T($"Trovati {N(preview.Count)} dei {N(count)} brani richiesti. Aggiungi altre canzoni di partenza per averne di più.", $"Found {E(preview.Count)} of the {E(count)} tracks requested. Pick more songs to get more.") +
+                    (known.Count > 0 ? T(" Anche spegnere un’esclusione aiuta.", " Turning off an exclusion helps too.") : Say.None));
             if (someNeutral) notes.Add(T($"I colori indicano i {Inks.All.Length} artisti che hai scelto di più; gli altri sono in grigio.", $"Colours mark the {Inks.All.Length} artists you picked most; the rest are grey."));
             host.Tell(T("Anteprima pronta.", "Preview ready."));
         }
@@ -579,16 +659,16 @@ public partial class CustomShuffleView : UserControl
     }
 
     private sealed record PreviewState(ShuffleTrack[] Tracks, ShuffleRun? Run, int Expected, bool Submitted, bool Saved, string? Url,
-        Say Note, KeyValuePair<string, int>[] Colors, ShuffleTrack[] Seeds, bool ExcludeLiked, ShuffleTrack[] Dropped);
+        Say Note, KeyValuePair<string, int>[] Colors, ShuffleTrack[] Seeds, Exclusions Exclusions, ShuffleTrack[] Dropped);
 
     private PreviewState? TakePreview() => preview.Count == 0 ? null
-        : new(preview.ToArray(), run, expected, submitted, saved, playlistUrl, Say.Of(PreviewNote), inks.Copy(), seeds, seedsExcludeLiked, dropped.ToArray());
+        : new(preview.ToArray(), run, expected, submitted, saved, playlistUrl, Say.Of(PreviewNote), inks.Copy(), seeds, exclusions, dropped.ToArray());
 
     private void PutPreview(PreviewState state)
     {
         inks.Load(state.Colors);
         (run, expected, submitted, saved, playlistUrl) = (state.Run, state.Expected, state.Submitted, state.Saved, state.Url);
-        (seeds, seedsExcludeLiked) = (state.Seeds, state.ExcludeLiked);
+        (seeds, exclusions) = (state.Seeds, state.Exclusions);
         dropped.Clear();
         dropped.AddRange(state.Dropped);
         filling = true;
@@ -643,8 +723,9 @@ public partial class CustomShuffleView : UserControl
             if (run is null)
             {
                 host.Tell(T("Riprendo le affinità di questa playlist…", "Picking up where this playlist left off…"));
-                var resumed = await ShuffleRun.CreateAsync(affinity, seeds, preview.Count, seedsExcludeLiked, lastFmKey, Random.Shared, (_, _) => { }, canceled.Token);
-                foreach (var known in preview.Concat(dropped)) resumed.Adopt(known);
+                var known = await ReadKnownAsync(exclusions, text => host.Tell(text), canceled.Token);
+                var resumed = await ShuffleRun.CreateAsync(affinity, seeds, preview.Count, exclusions.Liked, known, lastFmKey, Random.Shared, (_, _) => { }, canceled.Token);
+                foreach (var shown in preview.Concat(dropped)) resumed.Adopt(shown);
                 foreach (var gone in dropped) resumed.Remove(gone.Uri);
                 run = resumed;
             }

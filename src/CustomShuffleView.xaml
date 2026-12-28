@@ -59,6 +59,15 @@
                                   Click="ClearError" ToolTip="{local:Tr 'I brani scelti aprono la playlist e contano nel totale.', 'Picked songs open the playlist and count towards the total.'}"/>
                         <CheckBox x:Name="ExcludeLiked" Content="{local:Tr 'Escludi i Mi piace', 'Exclude Liked Songs'}" IsChecked="True" Style="{StaticResource Switch}"
                                   ToolTip="{local:Tr 'Propone solo brani affini che non hai ancora salvato.', 'Only suggests related tracks you haven’t saved yet.'}"/>
+                        <CheckBox x:Name="ExcludePlaylists" Content="{local:Tr 'Escludi le mie playlist', 'Exclude my playlists'}" IsChecked="True" Style="{StaticResource Switch}"
+                                  ToolTip="{local:Tr 'Scarta i brani già presenti nelle playlist create da te o collaborative. Spotify non fa leggere alle app quelle di altri.', 'Skips tracks already in playlists you created or collaborate on. Spotify doesn’t let apps read other people’s.'}"/>
+                        <CheckBox x:Name="ExcludePlayed" Content="{local:Tr 'Escludi i già ascoltati', 'Exclude played songs'}" Style="{StaticResource Switch}" Click="PlayedToggled"
+                                  ToolTip="{local:Tr 'Scarta i brani ascoltati per almeno 10 secondi, secondo la cronologia estesa che Spotify ti manda su richiesta.', 'Skips tracks you played for at least 10 seconds, based on the extended history Spotify sends you on request.'}"/>
+                        <DockPanel x:Name="PlayedFiles" Visibility="Collapsed" Margin="0,0,0,6">
+                            <Button x:Name="PlayedButton" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Margin="8,0,-10,0" Click="ChoosePlayed"
+                                    AutomationProperties.Name="{local:Tr 'Scegli la cronologia estesa', 'Choose your extended history'}"/>
+                            <TextBlock x:Name="PlayedCaption" Style="{StaticResource Support}" FontSize="14" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0"/>
+                        </DockPanel>
                         <Expander x:Name="LastFmPanel" Header="{local:Tr 'Last.fm (con abbonamento)', 'Last.fm (subscribers)'}">
                             <StackPanel Margin="0,2,0,8">
                                 <TextBlock Style="{StaticResource Support}" FontSize="14" Margin="0,0,0,8"

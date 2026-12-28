@@ -14,7 +14,7 @@ using static Kintune.Lang;
 namespace Kintune;
 
 internal sealed record SpotifySession(string ClientId, string AccessToken, string RefreshToken, DateTimeOffset Expires);
-internal sealed record PlaylistSummary(string? Id, Say Name);
+internal sealed record PlaylistSummary(string? Id, Say Name, string Snapshot = "");
 internal sealed record PublishResult(int Added, int Excluded);
 internal sealed class SpotifyException : Exception
 {
@@ -222,7 +222,7 @@ internal sealed class SpotifyClient(HttpClient http)
             {
                 string id = TokenText(item, "id");
                 string name = TokenText(item, "name").Trim();
-                if (Regex.IsMatch(id, @"\A[a-zA-Z0-9]{22}\z")) playlists.Add(new(id, name.Length > 0 ? Say.Same(name) : T("Playlist senza nome", "Untitled playlist")));
+                if (Regex.IsMatch(id, @"\A[a-zA-Z0-9]{22}\z")) playlists.Add(new(id, name.Length > 0 ? Say.Same(name) : T("Playlist senza nome", "Untitled playlist"), TokenText(item, "snapshot_id")));
             }
             if (!more) return playlists;
         }
@@ -237,6 +237,26 @@ internal sealed class SpotifyClient(HttpClient http)
         return (items.Select(row => row.ValueKind != JsonValueKind.Object ? null :
             row.TryGetProperty("item", out var item) && item.ValueKind == JsonValueKind.Object ? ReadTrack(item) :
             row.TryGetProperty("track", out var track) ? ReadTrack(track) : null).OfType<ShuffleTrack>().ToArray(), more);
+    }
+
+    /// <summary>Come <see cref="ReadTracksAsync"/>, ma restituisce URI e chiavi titolo-artista di tutti i brani, anche locali o non più disponibili.</summary>
+    public async Task<(IReadOnlyList<string> Keys, bool More)> ReadSongKeysAsync(SpotifySession session, string playlist, int offset, CancellationToken cancellation)
+    {
+        var (items, more) = Page(await RequestAsync(session, $"/playlists/{playlist}/items?limit={TrackPage}&offset={offset}", null, cancellation));
+        var keys = new List<string>();
+        foreach (var row in items)
+        {
+            if (row.ValueKind != JsonValueKind.Object) continue;
+            if (!(row.TryGetProperty("item", out var song) && song.ValueKind == JsonValueKind.Object) &&
+                !(row.TryGetProperty("track", out song) && song.ValueKind == JsonValueKind.Object)) continue;
+            string uri = TokenText(song, "uri");
+            if (PlaylistEngine.TrackUri().IsMatch(uri)) keys.Add(uri);
+            string title = TokenText(song, "name").Trim();
+            if (title.Length == 0 || !song.TryGetProperty("artists", out var credits) || credits.ValueKind != JsonValueKind.Array) continue;
+            keys.AddRange(credits.EnumerateArray().Select(credit => TokenText(credit, "name").Trim())
+                .Where(name => name.Length > 0).Select(name => Names.Track(title, name)));
+        }
+        return (keys, more);
     }
 
     internal const int TrackPage = 50;

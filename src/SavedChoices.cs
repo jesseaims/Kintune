@@ -22,7 +22,7 @@ internal sealed record SavedChoices
 
     /// <summary>Anteprima di Custom Shuffle non ancora salvata, con quanto serve per continuare a modificarla.</summary>
     internal sealed record ShuffleDraft(Song[] Tracks, Song[] Seeds, Song[] Dropped, bool ExcludeLiked, int Expected, bool Submitted, string? Url,
-        Say? Note, Dictionary<string, int>? Colors);
+        Say? Note, Dictionary<string, int>? Colors, bool ExcludePlaylists = false, bool ExcludePlayed = false);
 
     internal sealed record HistoryDraft(RankedTrack[] Tracks, int Saved, int Ignored, int Plays, PlaylistMode Mode, string? Title, Say? Caption,
         Say? Note, bool Stale, bool Submitted, string? Url);
@@ -35,6 +35,8 @@ internal sealed record SavedChoices
     public string ShuffleName { get; init; } = "";
     public bool IncludePicked { get; init; }
     public bool ExcludeLiked { get; init; } = true;
+    public bool ExcludePlaylists { get; init; } = true;
+    public bool ExcludePlayed { get; init; }
     public string HistoryCount { get; init; } = "";
     public string HistoryName { get; init; } = "";
     public int Period { get; init; }

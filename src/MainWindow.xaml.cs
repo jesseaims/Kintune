@@ -255,7 +255,9 @@ public partial class MainWindow : Window
 
     private void OpenFilesGuide(object sender, RoutedEventArgs e) => OpenGuide(GuideView.Files);
 
-    private void ChooseHistory(object sender, RoutedEventArgs e)
+    internal IReadOnlyList<string> HistoryFiles => historyFiles;
+
+    internal void ChooseHistory(object sender, RoutedEventArgs e)
     {
         var dialog = Dialog(T("Scegli la cronologia estesa", "Choose your extended history"), T("Archivi Spotify (*.zip;*.json)|*.zip;*.json", "Spotify archives (*.zip;*.json)|*.zip;*.json"), multiple: true);
         if (dialog.ShowDialog(this) != true) return;
@@ -471,6 +473,7 @@ public partial class MainWindow : Window
     {
         if (busy) return;
         ForgetSession();
+        ShufflePage.ForgetPlaylists();
         UpdateControls();
         Tell(T("Spotify scollegato. Kintune ha dimenticato il collegamento.", "Spotify disconnected. Kintune has forgotten the connection."));
     }
@@ -503,15 +506,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool TryStore(string name, string value)
-    {
-        try
-        {
-            LocalStore.Write(name, value);
-            return true;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { return false; }
-    }
+    private static bool TryStore(string name, string value) => LocalStore.TryWrite(name, value);
 
     private string? AskClientId()
     {
@@ -581,8 +576,8 @@ public partial class MainWindow : Window
             Content = new TextBlock
             {
                 Style = (Style)FindResource("Support"),
-                Text = T("A Spotify: il nome della playlist e gli ID dei brani da salvare. Con “Mi piace + affini”, anche i nomi degli artisti che ascolti di più.\n\nA Deezer, e a Last.fm se lo attivi: titolo e artista dei brani scelti in Custom Shuffle.\n\nCustom Shuffle legge anche le tue playlist.",
-                    "To Spotify: the playlist name and the IDs of the tracks to save. With “Liked + related”, also the names of the artists you play most.\n\nTo Deezer, and Last.fm if you turn it on: title and artist of the songs you pick in Custom Shuffle.\n\nCustom Shuffle also reads your playlists.")
+                Text = T("A Spotify: il nome della playlist e gli ID dei brani da salvare. Con “Mi piace + affini”, anche i nomi degli artisti che ascolti di più.\n\nA Deezer, e a Last.fm se lo attivi: titolo e artista dei brani scelti in Custom Shuffle.\n\nCustom Shuffle legge anche le tue playlist, per scegliere i brani e per escludere quelli che ci sono già.",
+                    "To Spotify: the playlist name and the IDs of the tracks to save. With “Liked + related”, also the names of the artists you play most.\n\nTo Deezer, and Last.fm if you turn it on: title and artist of the songs you pick in Custom Shuffle.\n\nCustom Shuffle also reads your playlists, to pick songs and to leave out the ones already there.")
             }
         });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };

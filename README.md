@@ -31,7 +31,7 @@ Si fa una volta sola, in pochi minuti. Gli stessi passi sono nella guida dell'ap
 ## Custom Shuffle
 
 1. Cerca una o più canzoni, oppure spuntale da una tua playlist o dai Mi piace. Ogni artista prende un colore.
-2. Scegli quanti brani vuoi, da 1 a 1.000: con la barra, con − e +, o scrivendo il numero. Puoi includere le canzoni di partenza ed escludere quelle che hai già nei Mi piace.
+2. Scegli quanti brani vuoi, da 1 a 1.000: con la barra, con − e +, o scrivendo il numero. Puoi includere le canzoni di partenza ed escludere quelle che conosci già: i Mi piace, i brani delle tue playlist e, con il file della cronologia estesa, quelli già ascoltati.
 3. Premi **Genera playlist**. Kintune cerca artisti e brani affini su Deezer, poi li ritrova nel catalogo Spotify.
 
 Accanto a ogni brano c'è scritto perché è stato scelto, e il colore dell'artista da cui nasce. La freccia lo sostituisce con un altro affine, la × lo toglie, **Ripristina** torna indietro. Se hai già una chiave API di Last.fm puoi aggiungerla per avere più suggerimenti; senza, funziona lo stesso.
@@ -44,7 +44,7 @@ Crea una playlist con gli artisti che ascolti di più. Servono due file che Spot
 
 Kintune non ha un server suo e non raccoglie statistiche.
 
-- **Sul PC.** Client ID, collegamento a Spotify, scelte e anteprima restano in `%LOCALAPPDATA%\Kintune`, cifrati per il tuo utente Windows. I file della cronologia vengono letti sul PC.
+- **Sul PC.** Client ID, collegamento a Spotify, scelte, anteprima ed elenco dei brani nelle tue playlist restano in `%LOCALAPPDATA%\Kintune`, cifrati per il tuo utente Windows. I file della cronologia vengono letti sul PC.
 - **A Spotify** vanno le ricerche, il nome della playlist e i brani da salvare.
 - **A Deezer**, e a Last.fm se lo attivi, vanno titolo e artista dei brani scelti.
 

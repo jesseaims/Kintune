@@ -34,40 +34,18 @@ internal static partial class PlaylistEngine
         var history = new Dictionary<(string Uri, DateTimeOffset Time, int Duration), Play>();
         var latest = DateTimeOffset.MinValue;
         var known = mode == PlaylistMode.Mixed ? library.Keys.ToHashSet(StringComparer.Ordinal) : null;
-        foreach (var file in historyFiles)
+        ReadHistory(historyFiles, cancellation, (uri, time, duration, row) =>
         {
-            ReadDocuments(file, name => HistoryName().IsMatch(name), T("della cronologia estesa", "extended history"), (root, name) =>
-            {
-                if (root.ValueKind != JsonValueKind.Array)
-                    throw Fault(T($"Il file {name} non è una cronologia estesa.", $"The file {name} is not an extended history."));
-
-                bool recognized = root.GetArrayLength() == 0;
-                foreach (var row in root.EnumerateArray())
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    if (row.ValueKind != JsonValueKind.Object) continue;
-                    recognized |= row.TryGetProperty("ms_played", out _) || row.TryGetProperty("spotify_track_uri", out _);
-                    string uri = Text(row, "spotify_track_uri");
-                    if (!TrackUri().IsMatch(uri) ||
-                        !DateTimeOffset.TryParse(Text(row, "ts"), CultureInfo.InvariantCulture,
-                            DateTimeStyles.AssumeUniversal, out var time) ||
-                        !row.TryGetProperty("ms_played", out var ms) ||
-                        ms.ValueKind != JsonValueKind.Number || !ms.TryGetInt32(out int duration) || duration < 0)
-                        continue;
-
-                    known?.Add(uri);
-                    if (time > latest) latest = time;
-                    if (duration < MinimumDuration) continue;
-                    string artist = Text(row, "master_metadata_album_artist_name");
-                    string title = Text(row, "master_metadata_track_name");
-                    bool skipped = row.TryGetProperty("skipped", out var skip) && skip.ValueKind == JsonValueKind.True;
-                    var signature = (uri, time, duration);
-                    if (!history.TryGetValue(signature, out var previous) || (previous.Artist.Length == 0 && artist.Length > 0))
-                        history[signature] = new Play(uri, time, duration, artist, title, skipped);
-                }
-                if (!recognized) throw Fault(T($"Il file {name} non è una cronologia estesa.", $"The file {name} is not an extended history."));
-            });
-        }
+            known?.Add(uri);
+            if (time > latest) latest = time;
+            if (duration < MinimumDuration) return;
+            string artist = Text(row, "master_metadata_album_artist_name");
+            string title = Text(row, "master_metadata_track_name");
+            bool skipped = row.TryGetProperty("skipped", out var skip) && skip.ValueKind == JsonValueKind.True;
+            var signature = (uri, time, duration);
+            if (!history.TryGetValue(signature, out var previous) || (previous.Artist.Length == 0 && artist.Length > 0))
+                history[signature] = new Play(uri, time, duration, artist, title, skipped);
+        });
         if (history.Count == 0)
             throw Fault(T("La cronologia non contiene ascolti musicali validi di almeno 10 secondi.", "The history has no valid music plays of at least 10 seconds."));
 
@@ -200,6 +178,50 @@ internal static partial class PlaylistEngine
         if (tracks.Count == 0 && !allowEmpty)
             throw Fault(T("La libreria non contiene brani salvati con un link Spotify valido.", "The library has no saved tracks with a valid Spotify link."));
         return (tracks, ignored);
+    }
+
+    /// <summary>I brani ascoltati per almeno 10 secondi, come URI e come chiavi <see cref="Names.Track"/>.</summary>
+    public static HashSet<string> ReadPlayed(IReadOnlyList<string> historyFiles, CancellationToken cancellation)
+    {
+        var played = new HashSet<string>(StringComparer.Ordinal);
+        ReadHistory(historyFiles, cancellation, (uri, _, duration, row) =>
+        {
+            if (duration < MinimumDuration || !played.Add(uri)) return;
+            string artist = Text(row, "master_metadata_album_artist_name");
+            string title = Text(row, "master_metadata_track_name");
+            if (artist.Length > 0 && title.Length > 0) played.Add(Names.Track(title, artist));
+        });
+        return played;
+    }
+
+    private static void ReadHistory(IReadOnlyList<string> historyFiles, CancellationToken cancellation,
+        Action<string, DateTimeOffset, int, JsonElement> read)
+    {
+        foreach (var file in historyFiles)
+        {
+            ReadDocuments(file, name => HistoryName().IsMatch(name), T("della cronologia estesa", "extended history"), (root, name) =>
+            {
+                if (root.ValueKind != JsonValueKind.Array)
+                    throw Fault(T($"Il file {name} non è una cronologia estesa.", $"The file {name} is not an extended history."));
+
+                bool recognized = root.GetArrayLength() == 0;
+                foreach (var row in root.EnumerateArray())
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (row.ValueKind != JsonValueKind.Object) continue;
+                    recognized |= row.TryGetProperty("ms_played", out _) || row.TryGetProperty("spotify_track_uri", out _);
+                    string uri = Text(row, "spotify_track_uri");
+                    if (!TrackUri().IsMatch(uri) ||
+                        !DateTimeOffset.TryParse(Text(row, "ts"), CultureInfo.InvariantCulture,
+                            DateTimeStyles.AssumeUniversal, out var time) ||
+                        !row.TryGetProperty("ms_played", out var ms) ||
+                        ms.ValueKind != JsonValueKind.Number || !ms.TryGetInt32(out int duration) || duration < 0)
+                        continue;
+                    read(uri, time, duration, row);
+                }
+                if (!recognized) throw Fault(T($"Il file {name} non è una cronologia estesa.", $"The file {name} is not an extended history."));
+            });
+        }
     }
 
     private static Dictionary<string, HashSet<string>> ReadGenres(string? path)

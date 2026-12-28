@@ -77,9 +77,12 @@ public partial class GuideView : UserControl
             T("Cercale per titolo o artista, oppure spuntale da una tua playlist o dai Mi piace. Ogni artista prende un colore.",
                 "Search by title or artist, or tick them in one of your playlists or in Liked Songs. Each artist gets a colour."));
         Step(shuffle, 2, T("Decidi quanti brani vuoi", "Decide how many tracks you want"),
-            T("Trascina la barra, usa − e +, o scrivi il numero: da 1 a 1.000. Puoi includere anche i brani scelti ed escludere quelli che hai già nei Mi piace.",
-                "Drag the slider, use − and +, or type the number: from 1 to 1,000. You can include the songs you picked and leave out the ones already in your Liked Songs."));
-        Step(shuffle, 3, T("Premi Genera playlist", "Press Generate playlist"),
+            T("Trascina la barra, usa − e +, o scrivi il numero: da 1 a 1.000. Puoi includere anche i brani scelti.",
+                "Drag the slider, use − and +, or type the number: from 1 to 1,000. You can include the songs you picked too."));
+        Step(shuffle, 3, T("Scegli cosa escludere", "Choose what to leave out"),
+            T("Kintune può scartare i brani che hai nei Mi piace, quelli già nelle tue playlist e quelli già ascoltati. Per gli ascolti serve il file della cronologia estesa: vedi Dalla cronologia.",
+                "Kintune can skip songs in your Liked Songs, songs already in your playlists and songs you’ve already played. For played songs it needs your extended history file: see From history."));
+        Step(shuffle, 4, T("Premi Genera playlist", "Press Generate playlist"),
             T("Kintune cerca artisti e brani affini su Deezer, poi li ritrova nel catalogo Spotify. Più brani chiedi, più tempo serve.",
                 "Kintune looks for related artists and tracks on Deezer, then finds them in the Spotify catalog. The more tracks you ask for, the longer it takes."));
         Topic(shuffle, T("I colori", "The colours"), T("Accanto a ogni brano trovi il colore dell’artista da cui nasce. Due colori vogliono dire che è affine a più artisti di partenza.",
@@ -119,14 +122,17 @@ public partial class GuideView : UserControl
             T("Controlla che l’account che ha creato l’app sia Premium. Se colleghi un account diverso, aggiungilo prima in User Management nel Dashboard.",
                 "Check that the account that created the app has Premium. If you connect a different account, add it first under User Management in the Dashboard."));
         Topic(help, T("Trovo meno brani di quelli chiesti", "I get fewer tracks than I asked for"),
-            T("Aggiungi canzoni di artisti diversi, oppure spegni Escludi i Mi piace. Alcuni brani affini non esistono nel catalogo Spotify.",
-                "Add songs by different artists, or turn off Exclude Liked Songs. Some related tracks aren’t in the Spotify catalog."));
+            T("Aggiungi canzoni di artisti diversi, oppure spegni una delle esclusioni. Alcuni brani affini non esistono nel catalogo Spotify.",
+                "Add songs by different artists, or turn off one of the exclusions. Some related tracks aren’t in the Spotify catalog."));
+        Topic(help, T("Mi propone un brano che ho già in una playlist", "It suggests a song I already have in a playlist"),
+            T("Spotify fa leggere a Kintune solo le playlist create da te o collaborative: quelle di altri che segui non vengono controllate.",
+                "Spotify only lets Kintune read playlists you created or collaborate on: other people’s playlists you follow aren’t checked."));
         Topic(help, T("I file della cronologia non vengono letti", "The history files can’t be read"),
             T("Usa lo ZIP così come arriva da Spotify, senza rinominare i file al suo interno.", "Use the ZIP exactly as Spotify sent it, without renaming the files inside."));
 
         var data = Chapter(T("I tuoi dati", "Your data"), T("Kintune non ha un suo server e non raccoglie statistiche.", "Kintune has no server of its own and collects no statistics."));
-        Topic(data, T("Restano sul PC", "What stays on your PC"), T("I file della cronologia vengono letti sul tuo dispositivo. Client ID, collegamento, scelte e anteprima sono cifrati per il tuo utente Windows.",
-            "Your history files are read on your device. The Client ID, connection, choices and preview are encrypted for your Windows user."));
+        Topic(data, T("Restano sul PC", "What stays on your PC"), T("I file della cronologia vengono letti sul tuo dispositivo. Client ID, collegamento, scelte, anteprima ed elenco dei brani nelle tue playlist sono cifrati per il tuo utente Windows.",
+            "Your history files are read on your device. The Client ID, connection, choices, preview and the list of songs in your playlists are encrypted for your Windows user."));
         Topic(data, T("Vengono inviati", "What is sent"), T("A Spotify: le ricerche, il nome della playlist e i brani da salvare. A Deezer, e a Last.fm se lo attivi: titolo e artista dei brani scelti.",
             "To Spotify: your searches, the playlist name and the tracks to save. To Deezer, and to Last.fm if you turn it on: the title and artist of the songs you pick."));
         Topic(data, T("Scollegare Spotify", "Disconnecting Spotify"), T("Premi Spotify collegato in alto e scegli Scollega Spotify. Puoi anche rimuovere l’accesso dalla pagina App del tuo account Spotify.",

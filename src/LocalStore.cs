@@ -12,6 +12,7 @@ internal static class LocalStore
     public const string Session = "spotify-session.key";
 
     public const string Choices = "choices.dat";
+    public const string Playlists = "playlists.dat";
 
     internal static string Folder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kintune");
@@ -46,5 +47,16 @@ internal static class LocalStore
         }
         Directory.CreateDirectory(Folder);
         File.WriteAllBytes(path, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
+    }
+
+    /// <summary>Come <see cref="Write"/>, ma restituisce false se il valore non si può salvare.</summary>
+    public static bool TryWrite(string name, string value)
+    {
+        try
+        {
+            Write(name, value);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { return false; }
     }
 }

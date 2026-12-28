@@ -148,6 +148,7 @@ internal sealed class ShuffleRun
     private readonly Dictionary<string, Pick> accepted = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Pick> removed = new(StringComparer.Ordinal);
     private readonly bool excludeLiked;
+    private readonly IReadOnlySet<string> known;
     private readonly int artistCap;
     private readonly int ownCap;
     private int ownTaken;
@@ -155,20 +156,24 @@ internal sealed class ShuffleRun
 
     /// <summary>Artisti scelti per cui nessun servizio ha trovato affinità.</summary>
     public List<string> Unmatched { get; } = [];
+    /// <summary>Artisti scelti le cui affinità sono tutte tra i brani da escludere.</summary>
+    public List<string> AllKnown { get; } = [];
     public int SkippedArtists { get; private set; }
     public bool LastFmFailed { get; private set; }
 
-    private ShuffleRun(int count, bool excludeLiked)
+    private ShuffleRun(int count, bool excludeLiked, IReadOnlySet<string> known)
     {
         this.excludeLiked = excludeLiked;
+        this.known = known;
         artistCap = count <= 20 ? 2 : 3;
         ownCap = Math.Max(1, count / 5);
     }
 
+    /// <param name="known">Brani da non proporre: URI e chiavi <see cref="Names.Track"/>.</param>
     public static async Task<ShuffleRun> CreateAsync(AffinityClient affinity, IReadOnlyList<ShuffleTrack> seeds, int count,
-        bool excludeLiked, string? lastFmKey, Random random, Action<int, int> progress, CancellationToken cancellation)
+        bool excludeLiked, IReadOnlySet<string> known, string? lastFmKey, Random random, Action<int, int> progress, CancellationToken cancellation)
     {
-        var run = new ShuffleRun(count, excludeLiked);
+        var run = new ShuffleRun(count, excludeLiked, known);
         foreach (var seed in seeds)
         {
             run.usedUris.Add(seed.Uri);
@@ -193,15 +198,21 @@ internal sealed class ShuffleRun
             var own = artists[index];
             var group = new Group(own[0].Artists[0], own.Length / total);
             var pool = new Dictionary<string, Suggestion>(StringComparer.Ordinal);
+            bool heard = false;
             void Offer(string title, string artist, double score, Say reason)
             {
                 string key = Names.Track(title, artist);
                 if (run.used.Contains(key)) return;
+                if (known.Contains(key))
+                {
+                    heard = true;
+                    return;
+                }
                 if (!pool.TryGetValue(key, out var previous) || previous.Score < score)
                     pool[key] = new Suggestion(title, artist, score, reason);
             }
 
-            try { await CollectDeezerAsync(affinity, own, group, (int)Math.Ceiling(count * group.Weight), Offer, cancellation); }
+            try { await CollectDeezerAsync(affinity, own, group, (int)Math.Ceiling(count * group.Weight), known.Count > 0, Offer, cancellation); }
             catch (Exception error) when (IsNetwork(error, cancellation)) { failure = error; }
 
             if (lastFmKey is not null && !run.LastFmFailed)
@@ -215,12 +226,14 @@ internal sealed class ShuffleRun
                 catch (Exception error) when (IsNetwork(error, cancellation)) { run.LastFmFailed = true; }
             }
 
-            if (pool.Count == 0) run.Unmatched.Add(group.Name);
+            if (pool.Count == 0) (heard ? run.AllKnown : run.Unmatched).Add(group.Name);
             else pools.Add((group, pool));
         }
         if (pools.Count == 0)
             throw Fault(failure is not null
                 ? T("Deezer non è raggiungibile. Controlla la connessione e riprova.", "Can’t reach Deezer. Check your connection and try again.")
+                : run.AllKnown.Count > 0
+                ? T("I brani affini trovati sono tutti tra quelli esclusi. Aggiungi canzoni di altri artisti o spegni un’esclusione.", "All the related tracks found are among the excluded ones. Pick songs by other artists or turn off an exclusion.")
                 : T("Non ho trovato affinità per i brani scelti. Prova ad aggiungerne altri.", "No related music found for your picks. Try adding more."));
 
         // Un brano affine a più artisti scelti passa davanti; un po' di caso rende diversa ogni generazione.
@@ -243,7 +256,7 @@ internal sealed class ShuffleRun
         return run;
     }
 
-    private static async Task CollectDeezerAsync(AffinityClient affinity, ShuffleTrack[] seeds, Group group, int quota,
+    private static async Task CollectDeezerAsync(AffinityClient affinity, ShuffleTrack[] seeds, Group group, int quota, bool deeper,
         Action<string, string, double, Say> offer, CancellationToken cancellation)
     {
         if (await affinity.FindArtistAsync(seeds[0].Title, seeds[0].Artists[0], cancellation) is not { } id) return;
@@ -256,9 +269,10 @@ internal sealed class ShuffleRun
                 Names.Key(radio[i].Artist) == own ? T("Altro brano di ", "More from ") + group.Name : reason);
 
         var related = await affinity.RelatedAsync(id, cancellation);
-        int artists = Math.Min(related.Count, Math.Clamp(quota, 4, 20));
+        // Se molti brani sono da escludere, cerca tra più artisti e oltre i loro successi.
+        int artists = Math.Min(related.Count, Math.Clamp(deeper ? quota * 2 : quota, 4, 20));
         if (artists == 0) return;
-        int top = Math.Clamp(quota * 3 / artists, 10, 50);
+        int top = deeper ? 50 : Math.Clamp(quota * 3 / artists, 10, 50);
         for (int i = 0; i < artists; i++)
         {
             var tracks = await affinity.TopAsync(related[i].Id, top, cancellation);
@@ -285,7 +299,7 @@ internal sealed class ShuffleRun
                 foreach (var pick in batch)
                 {
                     var track = await spotify.FindTrackAsync(await session(), pick.Suggestion.Title, pick.Suggestion.Artist, cancellation);
-                    if (track is not null && usedUris.Add(track.Uri)) matches.Add((pick, track));
+                    if (track is not null && usedUris.Add(track.Uri) && !IsKnown(track)) matches.Add((pick, track));
                 }
                 bool[] saved = excludeLiked && matches.Count > 0
                     ? await spotify.CheckSavedAsync(await session(), matches.Select(match => match.Track.Uri), cancellation)
@@ -307,6 +321,9 @@ internal sealed class ShuffleRun
             }
         }
     }
+
+    private bool IsKnown(ShuffleTrack track) => known.Contains(track.Uri) ||
+        track.Artists.Any(artist => known.Contains(Names.Track(track.Title, artist)));
 
     /// <summary>Libera il posto di un brano tolto dall'anteprima: il rimpiazzo arriva dallo stesso artista di partenza.</summary>
     public void Remove(string uri)
