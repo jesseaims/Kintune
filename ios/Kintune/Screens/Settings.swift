@@ -15,6 +15,7 @@ struct SettingsSheet: View {
                     Section {
                         LabeledContent("Client ID") { Text(model.clientId.prefix(6) + "…").monospaced() }
                         Button(T("Scollega Spotify", "Disconnect Spotify").text, role: .destructive) { asksDisconnect = true }
+                            .foregroundStyle(Palette.error)
                             .confirmationDialog(T("Scollegare Spotify?", "Disconnect Spotify?").text, isPresented: $asksDisconnect, titleVisibility: .visible) {
                                 Button(T("Scollega", "Disconnect").text, role: .destructive) {
                                     dismiss()
@@ -43,8 +44,10 @@ struct SettingsSheet: View {
                                 }
                             }
                             .disabled(key.trimmed.isEmpty)
+                            .foregroundStyle(key.trimmed.isEmpty ? Palette.neutral : Palette.selected)
                         } else {
                             Button(T("Disattiva", "Turn off").text, role: .destructive) { model.setLastFmKey(nil) }
+                                .foregroundStyle(Palette.error)
                         }
                     } header: { Text("Last.fm").textCase(nil) } footer: {
                         Text((keyProblem ? T("La chiave API ha 32 caratteri. Ricontrollala.", "The API key has 32 characters. Check it again.")
@@ -55,6 +58,7 @@ struct SettingsSheet: View {
                         Text(T("A Spotify vanno le ricerche, il nome della playlist e i brani da salvare. A Deezer, e a Last.fm se lo attivi, titolo e artista dei brani scelti. Kintune non ha un server suo e non raccoglie statistiche.", "Spotify receives the searches, the playlist name and the tracks to save. Deezer, and Last.fm if you turn it on, receive the title and artist of the songs you picked. Kintune has no server of its own and collects no statistics.").text)
                             .font(.subheadline).foregroundStyle(Palette.muted)
                         Link(T("Codice su GitHub", "Source on GitHub").text, destination: URL(string: "https://github.com/jesseaims/Kintune")!)
+                            .foregroundStyle(Palette.selected)
                     } header: { Text(T("Dati inviati", "Data sent").text).textCase(nil) } footer: {
                         Text(T("Kintune \(version). Progetto indipendente, non affiliato a Spotify, Deezer o Last.fm.", "Kintune \(version). An independent project, not affiliated with Spotify, Deezer or Last.fm.").text)
                     }
