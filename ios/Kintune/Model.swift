@@ -139,7 +139,7 @@ nonisolated struct Choices: Codable, Sendable {
     static func clientId(in text: String) -> String? {
         let plain = text.trimmed
         if isClientId(plain) { return plain.lowercased() }
-        guard let parts = URLComponents(string: plain), parts.scheme == SpotifyClient.scheme, parts.host() == "setup",
+        guard let parts = URLComponents(string: plain), parts.scheme == SpotifyClient.scheme, parts.host == "setup",
               let id = parts.queryItems?.first(where: { $0.name == "client" })?.value, isClientId(id) else { return nil }
         return id.lowercased()
     }
