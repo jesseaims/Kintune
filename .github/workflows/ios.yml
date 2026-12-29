@@ -51,7 +51,7 @@ jobs:
             grep -qE "failed to initialize for UI testing|Early unexpected exit" build/test.log || break
             run test-without-building
           done
-          grep -q "\*\* TEST SUCCEEDED \*\*" build/test.log
+          grep -qE "\*\* TEST (EXECUTE )?SUCCEEDED \*\*" build/test.log
       - name: Collect screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/shots
