@@ -58,9 +58,14 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 5))
         shot("09-tolto")
         app.buttons["undo"].tap()
+        // L'avviso dura pochi secondi e un simulatore lento può perderlo: conta che il brano sia cambiato.
+        let first = app.descendants(matching: .any).matching(identifier: "result").firstMatch
+        let before = first.label
+        XCTAssertFalse(before.isEmpty)
         app.cells.element(boundBy: 0).swipeRight()
         app.buttons["Sostituisci"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["undo"].waitForExistence(timeout: 10))
+        let changed = expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: first)
+        wait(for: [changed], timeout: 30)
         app.buttons["save"].tap()
         XCTAssertTrue(app.buttons["open"].waitForExistence(timeout: 20))
         shot("10-salvata")
