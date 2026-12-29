@@ -37,7 +37,7 @@ final class SpotifyClient {
 
     init(web: Web) { self.web = web }
 
-    /// Vero per un minuto dopo che Spotify ha limitato le richieste.
+    /// Vero per dieci minuti dopo che Spotify ha limitato le richieste.
     var isLimited: Bool { limited.map { ContinuousClock.now < $0 } ?? false }
 
     // --- Accesso ---
@@ -212,7 +212,7 @@ final class SpotifyClient {
             let wait = reply.retryAfter ?? 2
             guard reply.status == 429, attempt < 3, wait <= 30 else { return try Self.read(reply) }
             resume = max(resume, .now + .seconds(wait + 0.25))
-            limited = resume + .seconds(60)
+            limited = resume + .seconds(600)
             attempt += 1
         }
     }
