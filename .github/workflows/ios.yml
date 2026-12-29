@@ -43,7 +43,7 @@ jobs:
           run() {
             rm -rf build/result.xcresult
             xcodebuild "$1" -project Kintune.xcodeproj -scheme Kintune -destination "id=$phone" -derivedDataPath build/data -resultBundlePath build/result.xcresult \
-              -parallel-testing-enabled NO -collect-test-diagnostics never ${{ matrix.only }} CODE_SIGN_IDENTITY=- 2>&1 | tee build/test.log | grep -E "error:|warning: .*Kintune|✘|✔|Test Case|\*\* " || true
+              -parallel-testing-enabled NO -collect-test-diagnostics never ${{ matrix.only }} CODE_SIGN_IDENTITY=- 2>&1 | tee build/test.log | grep -E "error:|warning: .*Kintune|✘|✔|MISURA|Test Case|\*\* " || true
           }
           run test
           # Sui Mac di GitHub il simulatore a volte non è pronto in tempo: si ripete solo in quel caso.

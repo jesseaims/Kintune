@@ -32,8 +32,13 @@ final class SpotifyClient {
     private static let scopes = "user-library-read playlist-modify-private playlist-read-private playlist-read-collaborative"
 
     private let web: Web
+    private var resume = ContinuousClock.now // Dopo un 429 si fermano tutte le richieste, non solo quella respinta.
+    private var limited: ContinuousClock.Instant?
 
     init(web: Web) { self.web = web }
+
+    /// Vero per un minuto dopo che Spotify ha limitato le richieste.
+    var isLimited: Bool { limited.map { ContinuousClock.now < $0 } ?? false }
 
     // --- Accesso ---
 
@@ -201,11 +206,13 @@ final class SpotifyClient {
         }
         var attempt = 0
         while true {
+            while resume > .now { try await Task.sleep(until: resume) }
             let reply = try await web.send(request)
             // Una richiesta respinta con 429 non è stata eseguita: se l'attesa è breve si può ripetere.
             let wait = reply.retryAfter ?? 2
             guard reply.status == 429, attempt < 3, wait <= 30 else { return try Self.read(reply) }
-            try await Task.sleep(for: .seconds(wait + 0.25))
+            resume = max(resume, .now + .seconds(wait + 0.25))
+            limited = resume + .seconds(60)
             attempt += 1
         }
     }

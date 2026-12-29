@@ -11,6 +11,8 @@ class Chance {
 final class ShuffleRun {
     static let maxArtists = 40
     private static let lastFmSeedsPerArtist = 10
+    /// Quante richieste fare insieme. Le prove confrontano il risultato con una alla volta.
+    private let lanes: Int
 
     private final class Group {
         let name: String
@@ -75,7 +77,8 @@ final class ShuffleRun {
     private(set) var skippedArtists = 0
     private(set) var lastFmFailed = false
 
-    private init(count: Int, excludeLiked: Bool, known: Set<String>) {
+    private init(count: Int, excludeLiked: Bool, known: Set<String>, lanes: Int) {
+        self.lanes = lanes
         self.excludeLiked = excludeLiked
         self.known = known
         artistCap = count <= 20 ? 2 : 3
@@ -84,8 +87,8 @@ final class ShuffleRun {
 
     /// `known`: brani da non proporre, come URI e chiavi `Names.track`.
     static func create(affinity: AffinityClient, seeds: [ShuffleTrack], count: Int, excludeLiked: Bool, known: Set<String>,
-                       lastFmKey: String?, chance: Chance, progress: (Int, Int) -> Void) async throws -> ShuffleRun {
-        let run = ShuffleRun(count: count, excludeLiked: excludeLiked, known: known)
+                       lastFmKey: String?, chance: Chance, lanes: Int = 3, progress: (Int, Int) -> Void) async throws -> ShuffleRun {
+        let run = ShuffleRun(count: count, excludeLiked: excludeLiked, known: known, lanes: lanes)
         for seed in seeds {
             run.usedUris.insert(seed.uri)
             for artist in seed.artists {
@@ -124,7 +127,7 @@ final class ShuffleRun {
             }
 
             do {
-                try await collectDeezer(affinity, own, group, quota: Int((Double(count) * group.weight).rounded(.up)), deeper: !known.isEmpty, offer)
+                try await collectDeezer(affinity, own, group, quota: Int((Double(count) * group.weight).rounded(.up)), deeper: !known.isEmpty, lanes: lanes, offer)
             } catch {
                 if isCancelled(error) { throw CancellationError() }
                 failed = true
@@ -173,7 +176,7 @@ final class ShuffleRun {
         return run
     }
 
-    private static func collectDeezer(_ affinity: AffinityClient, _ seeds: [ShuffleTrack], _ group: Group, quota: Int, deeper: Bool,
+    private static func collectDeezer(_ affinity: AffinityClient, _ seeds: [ShuffleTrack], _ group: Group, quota: Int, deeper: Bool, lanes: Int,
                                       _ offer: (String, String, Double, Say) -> Void) async throws {
         guard let id = try await affinity.findArtist(title: seeds[0].title, artist: seeds[0].artists[0]) else { return }
         let own = Names.key(group.name)
@@ -190,8 +193,12 @@ final class ShuffleRun {
         let artists = min(related.count, min(max(deeper ? quota * 2 : quota, 4), 20))
         if artists == 0 { return }
         let top = deeper ? 50 : min(max(quota * 3 / artists, 10), 50)
+        // Un errore vale solo dal punto in cui è arrivato: i suggerimenti precedenti restano.
+        let tops = try await together(Array(related.prefix(artists)), lanes: lanes) { id -> Result<[AffinityClient.Song], any Error> in
+            do { return .success(try await affinity.top(id, limit: top)) } catch { return .failure(error) }
+        }
         for i in 0..<artists {
-            let tracks = try await affinity.top(related[i], limit: top)
+            let tracks = try tops[i].get()
             for (j, song) in tracks.enumerated() {
                 offer(song.title, song.artist, 0.9 - 0.4 * Double(i) / Double(artists) - 0.2 * Double(j) / Double(tracks.count), reason)
             }
@@ -199,7 +206,7 @@ final class ShuffleRun {
     }
 
     /// Aggiunge fino a `count` brani; ne trova meno solo se le affinità sono esaurite.
-    func find(spotify: SpotifyClient, session: () async throws -> SpotifySession, count: Int, onTrack: (ShuffleTrack) -> Void) async throws {
+    func find(spotify: SpotifyClient, session: @escaping () async throws -> SpotifySession, count: Int, onTrack: (ShuffleTrack) -> Void) async throws {
         var found = 0
         while found < count {
             var batch: [Pick] = []
@@ -209,10 +216,13 @@ final class ShuffleRun {
             var placed: Set<ObjectIdentifier> = []
             defer { for pick in batch where !placed.contains(ObjectIdentifier(pick)) { release(pick) } }
             var matches: [(pick: Pick, track: ShuffleTrack)] = []
-            for pick in batch {
+            // Se Spotify ha appena chiesto di rallentare, si torna a una ricerca alla volta.
+            let tracks = try await together(batch.map(\.suggestion), lanes: spotify.isLimited ? 1 : lanes) { song in
                 try Task.checkCancellation()
-                if let track = try await spotify.findTrack(session(), title: pick.suggestion.title, artist: pick.suggestion.artist),
-                   usedUris.insert(track.uri).inserted, !isKnown(track) { matches.append((pick, track)) }
+                return try await spotify.findTrack(session(), title: song.title, artist: song.artist)
+            }
+            for (pick, track) in zip(batch, tracks) {
+                if let track, usedUris.insert(track.uri).inserted, !isKnown(track) { matches.append((pick, track)) }
             }
             let saved = excludeLiked && !matches.isEmpty
                 ? try await spotify.checkSaved(session(), matches.map(\.track.uri)) : Array(repeating: false, count: matches.count)

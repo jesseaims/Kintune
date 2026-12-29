@@ -5,7 +5,7 @@ import UIKit
 @testable import Kintune
 
 /// parity.json contiene richieste, risposte inventate e scelte di Kintune per Windows: qui devono uscire identiche.
-struct ParityTests {
+@Suite(.serialized) struct ParityTests {
     struct Record: Decodable {
         struct Name: Decodable { let value, clean, key: String }
         struct Track: Decodable, Equatable { let uri, title, it, en: String; let sources: [String]; let strength: Double }
@@ -72,14 +72,56 @@ struct ParityTests {
         #expect(AppModel.clientId(in: found.first ?? "") == "0123456789abcdef0123456789abcdef")
     }
 
-    @Test(arguments: 0..<7) func choices(_ index: Int) async throws {
+    /// Risponde con i tempi di una rete vera e, se richiesto, limita le richieste a Spotify come fa Spotify.
+    final class Paced: Web {
+        let inner: Replay, limit: Int?, window = 3.0
+        var recent: [ContinuousClock.Instant] = [], refused = 0
+        init(_ inner: Replay, limit: Int?) { (self.inner, self.limit) = (inner, limit) }
+        func send(_ request: URLRequest) async throws -> Reply {
+            // Tempi stabili per ogni indirizzo, tra 120 e 260 ms: quelli misurati verso Deezer.
+            let jitter = request.url!.absoluteString.utf8.reduce(7) { ($0 * 31 + Int($1)) & 0xFFFF } % 140
+            try await Task.sleep(for: .milliseconds(120 + jitter))
+            if let limit, request.url!.host() == "api.spotify.com" {
+                recent.removeAll { ContinuousClock.now - $0 > .seconds(window) }
+                if recent.count >= limit {
+                    refused += 1
+                    return Reply(status: 429, retryAfter: 1)
+                }
+                recent.append(.now)
+            }
+            return try await inner.send(request)
+        }
+    }
+
+    /// Una richiesta alla volta contro tre insieme: stessi brani, tempo minore.
+    @Test(arguments: [nil, 30, 12] as [Int?]) func faster(_ limit: Int?) async throws {
+        let wanted = Self.record.cases[1]
+        let seeds = wanted.seeds.map { ShuffleTrack(uri: $0.uri, title: $0.title, artists: $0.artists) }
+        let session = SpotifySession(clientId: "x", accessToken: "x", refreshToken: "x", expires: .distantFuture)
+        func measure(_ lanes: Int) async throws -> (uris: [String], related: Duration, tracks: Duration, refused: Int) {
+            let web = Paced(Replay(wanted.replies), limit: limit), clock = ContinuousClock(), start = clock.now
+            let run = try await ShuffleRun.create(affinity: AffinityClient(web: web), seeds: seeds, count: wanted.count, excludeLiked: wanted.liked,
+                known: Set(wanted.known), lastFmKey: wanted.key, chance: Fixed(wanted.seed), lanes: lanes) { _, _ in }
+            let middle = clock.now
+            var uris: [String] = []
+            try await run.find(spotify: SpotifyClient(web: web), session: { session }, count: wanted.count) { uris.append($0.uri) }
+            return (uris, middle - start, clock.now - middle, web.refused)
+        }
+        let one = try await measure(1), three = try await measure(3)
+        print("MISURA limite \(limit.map(String.init) ?? "nessuno"): affinita' \(one.related) -> \(three.related), brani \(one.tracks) -> \(three.tracks), respinte \(one.refused) -> \(three.refused)")
+        #expect(one.uris == three.uris)
+        #expect(three.uris == Array(wanted.tracks.map(\.uri).prefix(wanted.first)))
+        #expect(three.related + three.tracks < one.related + one.tracks)
+    }
+
+    @Test(arguments: 0..<7, [1, 3]) func choices(_ index: Int, lanes: Int) async throws {
         let wanted = Self.record.cases[index]
         let web = Replay(wanted.replies), spotify = SpotifyClient(web: web)
         let session = SpotifySession(clientId: "x", accessToken: "x", refreshToken: "x", expires: .distantFuture)
         let seeds = wanted.seeds.map { ShuffleTrack(uri: $0.uri, title: $0.title, artists: $0.artists) }
         func start(_ count: Int, _ seed: Int) async throws -> ShuffleRun {
             try await ShuffleRun.create(affinity: AffinityClient(web: web, pace: .zero), seeds: seeds, count: count, excludeLiked: wanted.liked,
-                known: Set(wanted.known), lastFmKey: wanted.key, chance: Fixed(seed)) { _, _ in }
+                known: Set(wanted.known), lastFmKey: wanted.key, chance: Fixed(seed), lanes: lanes) { _, _ in }
         }
         func plain(_ track: ShuffleTrack) -> Record.Track {
             .init(uri: track.uri, title: track.title, it: track.reason!.it, en: track.reason!.en, sources: track.sources, strength: track.strength)

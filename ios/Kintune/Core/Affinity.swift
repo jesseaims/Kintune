@@ -22,7 +22,7 @@ nonisolated struct ShuffleTrack: Hashable, Codable, Identifiable, Sendable {
 }
 
 /// Brano affine suggerito da Deezer o Last.fm, ancora da ritrovare su Spotify.
-struct Suggestion {
+nonisolated struct Suggestion: Sendable {
     var title: String
     var artist: String
     var score: Double
@@ -92,8 +92,10 @@ final class AffinityClient {
         var attempt = 0
         while true {
             let now = ContinuousClock.now
-            if next > now { try await Task.sleep(until: next) }
-            next = max(next, now).advanced(by: pace)
+            // Il turno si prenota prima di attendere: così anche più richieste insieme restano distanziate.
+            let turn = max(next, now)
+            next = turn.advanced(by: pace)
+            if turn > now { try await Task.sleep(until: turn) }
             let reply = try await web.get("https://api.deezer.com/" + path)
             guard reply.status < 300 else { throw URLError(.badServerResponse) }
             let root = try Json(data: reply.data)
