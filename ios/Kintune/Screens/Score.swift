@@ -3,11 +3,15 @@ import SwiftUI
 /// Lo spartito decorativo: a riposo è fermo, durante una ricerca scorre.
 struct Sketch: UIViewRepresentable {
     var isRolling: Bool
+    /// Chi tiene attivo Riduci movimento può chiedere di farlo scorrere comunque, dalle impostazioni.
+    @AppStorage(Self.always) private var rollsAlways = false
+
+    static let always = "rollsAlways"
 
     func makeUIView(context: Context) -> SketchView { SketchView() }
 
     func updateUIView(_ view: SketchView, context: Context) {
-        view.isRolling = isRolling && !context.environment.accessibilityReduceMotion
+        view.isRolling = isRolling && (rollsAlways || !context.environment.accessibilityReduceMotion)
     }
 }
 

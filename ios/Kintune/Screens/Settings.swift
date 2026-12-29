@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @AppStorage(Sketch.always) private var rollsAlways = false
     @State private var key = ""
     @State private var keyProblem = false
     @State private var asksDisconnect = false
@@ -30,6 +32,15 @@ struct SettingsSheet: View {
                             Text(T("Come l’iPhone", "Same as iPhone").text).tag(Lang.Choice.system)
                             Text("Italiano").tag(Lang.Choice.italian)
                             Text("English").tag(Lang.Choice.english)
+                        }
+                    }
+                    if reducesMotion {
+                        Section {
+                            Toggle(T("Fai scorrere lo spartito", "Keep the score moving").text, isOn: $rollsAlways)
+                                .tint(Palette.selected)
+                        } footer: {
+                            Text(T("Sull’iPhone è attivo Riduci movimento. Con questa opzione lo spartito scorre comunque durante la ricerca.", "Reduce Motion is on for this iPhone. With this option the score still moves while searching.").text)
+                                .foregroundStyle(Palette.muted)
                         }
                     }
                     Section {
